@@ -146,7 +146,7 @@ a { color: var(--accent); }
 .chain a {
   display: grid;
   grid-template-columns: 16px 26px minmax(0, 1fr);
-  align-items: start;
+  align-items: center;
   gap: 8px;
   padding: 10px 0;
   color: var(--muted);
@@ -157,7 +157,6 @@ a { color: var(--accent); }
 .node {
   width: 16px;
   height: 16px;
-  margin-top: 2px;
   border-radius: 50%;
   border: 2px solid var(--rule);
   background: var(--panel);
@@ -167,22 +166,8 @@ a { color: var(--accent); }
 .chain .done .node { border-color: var(--accent); }
 .chain a[aria-current="step"] { color: var(--ink); }
 .chain a[aria-current="step"] .node { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
-.chain .upcoming .node { border-style: dashed; }
-.stage-num { font: 500 12px/1.9 var(--font-mono); color: var(--faint); }
-.stage-text { display: flex; flex-direction: column; min-width: 0; }
-.stage-name { font-weight: 600; font-size: 14px; line-height: 1.35; }
-.stage-time { font: 400 12px/1.5 var(--font-mono); color: var(--faint); }
-
-.chain a.now .stage-time { color: var(--accent); }
-
-.clock { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--well); border: 1px solid var(--rule); border-radius: var(--radius); }
-.clock-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.clock-label { white-space: nowrap; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
-.clock-time { white-space: nowrap; font: 500 14px var(--font-mono); font-variant-numeric: tabular-nums; }
-.clock-total { color: var(--faint); font-size: 12px; }
-.clock-bar { height: 4px; background: var(--grid); border-radius: 2px; overflow: hidden; }
-.clock-bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.4s linear; }
-.clock.over .clock-bar span { background: var(--bad); }
+.stage-num { font: 500 12px var(--font-mono); color: var(--faint); }
+.stage-name { font-weight: 600; font-size: 14px; line-height: 1.35; min-width: 0; }
 
 .rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .kbd-hint { margin: 0; font-size: 12px; color: var(--faint); line-height: 1.5; }
@@ -272,7 +257,7 @@ h1 {
 .plot-trace { --h: 190px; }
 .plot-square { --h: 270px; }
 .plot-array { --h: 236px; }
-.plot-bars { --h: 236px; }
+.plot-bars { --h: 430px; }
 .plot-drag canvas { cursor: ns-resize; touch-action: none; }
 
 /* Controls column */
@@ -457,8 +442,8 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(
   .chain li { flex: none; }
   .chain li + li::before { display: none; }
   .chain a { grid-template-columns: 16px auto; padding: 6px 10px 6px 4px; white-space: nowrap; }
-  .chain .stage-num, .chain .stage-time { display: none; }
-  .clock, .rail-foot { display: none; }
+  .chain .stage-num { display: none; }
+  .rail-foot { display: none; }
   .main { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 40px; }
   .panel-row { grid-template-columns: 1fr; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -466,29 +451,8 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(
 }
 @media (prefers-reduced-motion: reduce) {
   .lesson { animation: none; }
-  .clock-bar span, .switch-track, .switch-track::after { transition: none; }
+  .switch-track, .switch-track::after { transition: none; }
 }
-
-/* ---------- Plain-language layer ---------- */
-.plain {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-width: 88ch;
-  padding: 18px 22px;
-  background: var(--panel);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-}
-.plain p { margin: 0; font-size: 16.5px; line-height: 1.6; }
-.plain-label {
-  font: 500 11px var(--font-mono) !important;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--accent);
-}
-.plain-analogy { padding-top: 10px; border-top: 1px dashed var(--rule); color: var(--muted); }
-.plain-analogy strong { color: var(--ink); }
 
 /* Glossary terms: dotted underline, click for a definition */
 .term {
@@ -558,9 +522,9 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(
 }
 .field-text input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-.plot-workspace { --h: 460px; }
+.plot-workspace { --h: 464px; }
 .plot-workspace canvas { cursor: crosshair; }
-.plot-game { --h: 560px; }
+.plot-game { --h: 464px; }
 .plot-game canvas.playing { cursor: none; }
 
 .game-overlay {
@@ -642,12 +606,134 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(
 @media (max-width: 1120px) {
   .recap { grid-template-columns: 1fr; }
   .plot-workspace { --h: 400px; }
-  .plot-game { --h: 480px; }
+  .plot-game { --h: 464px; }
 }
 @media (max-width: 900px) {
   .problems { grid-template-columns: 1fr; }
   .plot-workspace { --h: 340px; }
   .plot-game { --h: 360px; }
-  .plain { padding: 14px 16px; }
-  .plain p { font-size: 15.5px; }
 }
+
+/* ---------- Key points (top of each stage) ---------- */
+.keypoints {
+  margin: 0;
+  max-width: 92ch;
+  padding: 16px 22px 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  font-size: 16.5px;
+  line-height: 1.55;
+}
+.keypoints li::marker { color: var(--accent); }
+.keypoints li.in-field { margin-top: 4px; padding-top: 10px; border-top: 1px dashed var(--rule); list-style: none; margin-left: -18px; color: var(--muted); }
+.keypoints li.in-field a { color: var(--accent); }
+
+/* ---------- Formats table (Bandwidth) ---------- */
+.table-wrap { overflow-x: auto; max-width: 100%; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); }
+.formats-table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.45; }
+.formats-table caption {
+  caption-side: top;
+  text-align: left;
+  padding: 12px 16px 4px;
+  font: 500 11px var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.formats-table th, .formats-table td { padding: 10px 16px; text-align: left; vertical-align: top; border-top: 1px solid var(--grid); }
+.formats-table thead th { font: 500 11.5px var(--font-mono); color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+.formats-table tbody th { font-weight: 600; white-space: nowrap; }
+.formats-table td { color: var(--muted); min-width: 160px; }
+.formats-table .row-field { background: var(--accent-soft); }
+.formats-table .row-field td { color: var(--ink); }
+.aside { margin: -8px 0 0; max-width: 92ch; font-size: 14.5px; line-height: 1.55; color: var(--muted); }
+
+/* ---------- Live spikes panel (Decoding, Webgrid) ---------- */
+.panel-row-main { align-items: stretch; }
+.panel-row-game { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.panel-signals { display: flex; flex-direction: column; }
+.plot-raster { --h: 250px; }
+.plot-raster canvas { cursor: pointer; }
+.plot-scope { --h: 178px; }
+.subhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--grid);
+  border-bottom: 1px solid var(--grid);
+}
+.subhead-title { font-weight: 600; font-size: 13px; white-space: nowrap; }
+.subhead .panel-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plot-compass canvas, #dec-compass { cursor: pointer; }
+
+/* ---------- Callouts ---------- */
+.callout { display: flex; flex-direction: column; gap: 6px; max-width: 92ch; padding: 16px 20px; background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); }
+.callout p { margin: 0; font-size: 15.5px; line-height: 1.6; }
+.callout-label { font: 500 11px var(--font-mono) !important; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+
+@media (max-width: 1120px) {
+  .panel-row-game { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .keypoints { padding: 14px 16px 14px 32px; font-size: 15.5px; }
+}
+
+/* ---------- Decoding layout: workspace and population on the left, live spikes on the right ---------- */
+.decode-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "work spikes" "pop spikes";
+  gap: 16px;
+}
+.area-work { grid-area: work; }
+.area-pop { grid-area: pop; }
+.area-spikes { grid-area: spikes; }
+.plot-compass { --h: 330px; }
+.plot-raster-tall { --h: auto; flex: 1 1 auto; min-height: 300px; }
+.plot-raster-fill { --h: auto; flex: 1 1 auto; min-height: 300px; }
+.plot-scope { flex: none; }
+.opt-score { float: right; margin-left: 10px; font: 600 12.5px var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.seg-stack button[aria-checked="true"] .opt-score { color: var(--accent); }
+.seg-stack button { display: block; }
+.seg-stack button .opt-name, .seg-stack button .opt-desc { display: block; }
+@media (max-width: 900px) {
+  .decode-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "work" "spikes" "pop"; }
+  .plot-raster-tall { min-height: 280px; }
+}
+
+/* Square workspace; the game takes more width than the raster beside it */
+.plot-workspace { height: auto; aspect-ratio: 1 / 1; max-height: 560px; }
+.panel-row-game { grid-template-columns: minmax(0, 1.75fr) minmax(200px, 1fr); }
+.panel-title { white-space: nowrap; }
+.panel-head .panel-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Leaderboard additions */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.board .hide-cell { width: 1%; padding-left: 0; padding-right: 10px; }
+.hide-btn { border: 0; background: none; color: var(--faint); font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 4px; cursor: pointer; opacity: 0.4; }
+.board tr:hover .hide-btn, .hide-btn:focus-visible { opacity: 1; }
+.hide-btn:hover { color: var(--bad); background: var(--well); }
+.meta-live::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--good); vertical-align: 1px; }
+
+/* Webgrid layout: game on the left, raster and population circle stacked on the right */
+.game-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(220px, 1fr);
+  grid-template-areas: "game spikes" "game pop";
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 16px;
+}
+.area-game { grid-area: game; display: flex; flex-direction: column; }
+.area-game .plot-game { flex: 1 1 auto; min-height: 464px; }
+.plot-compass-sm { --h: 290px; }
+@media (max-width: 900px) {
+  .game-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "game" "spikes" "pop"; grid-template-rows: auto; }
+  .area-game .plot-game { min-height: 360px; }
+}
+.aside-chart { margin: -4px 0 0; padding: 0 4px; }

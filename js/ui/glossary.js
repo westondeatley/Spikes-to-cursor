@@ -1,44 +1,24 @@
-// Tap-to-define glossary. Any <button class="term" data-term="key"> in the page shows
-// a short plain-language definition, so students without a neuroscience or signal
-// processing background can follow along.
+// Click-to-define glossary. Any <button class="term" data-term="key"> in the page shows
+// a short definition, aimed at readers with a neuroscience background who may be new to
+// the signal processing and machine learning terms.
 
 export const GLOSSARY = {
-  neuron: ['Neuron', 'A nerve cell. Neurons send signals to each other as brief electrical pulses.'],
-  spike: ['Spike', 'A brief electrical pulse, about 1 millisecond long, that a neuron fires to send a signal. Also called an action potential.'],
-  electrode: ['Electrode', 'A tiny conductive tip placed next to neurons that measures the voltage around it.'],
-  bci: ['Brain–computer interface (BCI)', 'A system that records brain activity and turns it into commands for a computer, such as moving a cursor or typing.'],
-  channel: ['Channel', "One electrode's stream of measurements. A 1,024-channel implant records 1,024 streams at once."],
-  'sample-rate': ['Sample rate', 'How many times per second the voltage is measured. 20 kHz means 20,000 measurements per second on every channel.'],
-  bits: ['Bit', 'A single 0 or 1. Each measurement is stored using a fixed number of bits: 10 bits can represent 1,024 different voltage levels.'],
-  bandwidth: ['Data rate (bandwidth)', 'How much data a link carries per second. 1 Mb/s is one million bits per second.'],
-  compression: ['Compression', 'Representing the same information with fewer bits. This implant must shrink its data more than 200-fold to fit through its radio.'],
-  lfp: ['Local field potential (LFP)', 'Slow voltage waves, mostly below 300 Hz, made by the combined activity of thousands of neurons and connections around the electrode.'],
-  'line-noise': ['Line noise', "Electrical hum picked up from the building's wiring: 60 Hz in the US, 50 Hz in Europe."],
-  frequency: ['Frequency (Hz)', 'How fast something wiggles, in cycles per second (hertz). Spikes are fast wiggles, hundreds to thousands of Hz. The LFP is slow.'],
-  filter: ['Filter', 'A rule applied to a signal that removes some frequencies and keeps others, like the bass and treble knobs on a stereo.'],
-  'band-pass': ['Band-pass filter', 'Keeps only the frequencies between two cutoffs. It combines a high-pass (removes slow waves) and a low-pass (removes very fast noise).'],
-  spectrum: ['Power spectrum', 'A chart of how much of the signal sits at each frequency. Peaks show which kinds of wiggle dominate.'],
-  causal: ['Causal filter', 'A filter that uses only the present and the past. A real-time implant must work this way, because it cannot see the future.'],
-  microvolt: ['Microvolt (µV)', 'One millionth of a volt. Spikes measured from outside a neuron are tens to a few hundred µV.'],
-  threshold: ['Threshold', 'A cutoff level. Any dip in the voltage below it is counted as a spike.'],
-  sigma: ['Noise level σ', 'The typical size of the background noise. We estimate it from the median, so that big spikes don’t inflate it.'],
-  recall: ['Recall', 'Of all the real spikes, the share we found. Missing spikes lowers recall.'],
-  precision: ['Precision', 'Of everything we counted as a spike, the share that was real. Counting noise lowers precision.'],
-  waveform: ['Waveform', "The shape of the voltage during one spike. Each neuron's spikes have a slightly different shape, like a voice."],
-  pca: ['PCA', 'Principal component analysis. It summarizes each 32-point waveform with the two numbers that capture the biggest differences between waveforms, so each spike becomes one dot on a chart.'],
-  kmeans: ['k-means', 'A way to find groups of dots: place k centers, give each dot to its nearest center, move each center to the middle of its dots, and repeat until nothing changes.'],
-  'ground-truth': ['Ground truth', 'The correct answer. Because this recording is simulated, we know exactly when each neuron fired, so we can grade every step.'],
-  'motor-cortex': ['Motor cortex', 'The strip of brain that plans and controls voluntary movement. Most cursor-control BCIs record from it.'],
-  tuning: ['Tuning (favorite direction)', "How a neuron's firing depends on movement. A cosine-tuned neuron fires most for its favorite direction, average when moving sideways to it, and least for the opposite direction."],
-  decoder: ['Decoder', 'The algorithm that turns neural activity into a command, here the velocity of the cursor.'],
-  calibration: ['Calibration', 'A short session to fit the decoder: the person watches a cursor move to targets and imagines moving it, while the system records which neurons fire.'],
-  'population-vector': ['Population vector', "Each neuron votes for its favorite direction. The more it fires above its usual rate, the stronger its vote. Adding up all the votes gives the intended movement."],
-  'linear-regression': ['Linear regression', "Finds the best weight for each neuron so that a weighted sum of all neurons' spike counts matches the intended velocity during calibration."],
-  kalman: ['Kalman filter', 'Combines two guesses: where the cursor was heading a moment ago (movements are smooth), and what the spikes say right now. It weighs each by how reliable it has been. Widely used in clinical BCI research.'],
-  r2: ['R² (variance explained)', "The share of the movement the decoder explains. 1 is perfect. 0 is no better than always guessing 'not moving'."],
-  drift: ['Drift', 'Recorded signals change over days as electrodes shift slightly and cells change, so a decoder fitted on day 0 slowly gets worse.'],
-  bps: ['Bits per second', 'How much information you deliver per second. Choosing 1 square out of N carries log₂(N − 1) bits. Wrong clicks cancel right ones.'],
-  'closed-loop': ['Closed loop', 'The user watches the decoded cursor and corrects as they go. The brain and the decoder work together, so the user can compensate for decoder errors.'],
+  'band-pass': ['Band-pass filter', 'Passes frequencies between two cutoffs and attenuates the rest. Here it is a high-pass at about 300 Hz (removing LFP and line noise) followed by a low-pass at about 6 kHz.'],
+  causal: ['Causal filter', 'A filter whose output depends only on current and past samples. Real-time systems must be causal, which introduces delay and some waveform distortion.'],
+  spectrum: ['Power spectrum', 'Signal power as a function of frequency, here estimated with Welch’s method (averaged FFTs of overlapping windows).'],
+  sigma: ['Noise estimate σ', 'median(|x|) / 0.6745. For Gaussian noise this equals the standard deviation, but unlike the standard deviation it is barely inflated by large spikes.'],
+  recall: ['Recall', 'The fraction of true spikes that were detected. Missed spikes lower recall.'],
+  precision: ['Precision', 'The fraction of detections that were true spikes. Noise crossings lower precision.'],
+  pca: ['PCA', 'Principal component analysis. Projects each 32-sample waveform onto the directions of greatest variance across all waveforms, so each spike becomes a point in a low-dimensional space.'],
+  kmeans: ['k-means', 'Clustering that alternates between assigning each point to its nearest centroid and moving each centroid to the mean of its points, minimizing within-cluster squared distance.'],
+  tuning: ['Cosine tuning', 'Firing rate = baseline + depth × cos(angle between the movement and the neuron’s preferred direction). Described in monkey motor cortex by Georgopoulos et al. (1982).'],
+  calibration: ['Calibration', 'Fitting the decoder on a short session where the intended movement is known, typically while the participant watches a cursor move to targets and imagines moving it.'],
+  'population-vector': ['Population vector', 'Each neuron contributes a vector along its preferred direction, weighted by its firing relative to baseline. The sum estimates the intended movement direction.'],
+  'linear-regression': ['Linear regression', 'Velocity is predicted as a weighted sum of all neurons’ spike counts, with weights fit by least squares on calibration data (with ridge regularization here).'],
+  kalman: ['Kalman filter', 'Combines a model of how velocity evolves (smoothly) with a model of how spike counts depend on velocity, weighting each by its uncertainty. Smooth output, at the cost of some lag.'],
+  r2: ['R² (variance explained)', 'The fraction of variance in the intended velocity accounted for by the decoded velocity, on reaches not used for fitting. 1 is perfect.'],
+  drift: ['Drift', 'Gradual change in recorded signals over days, from electrode micromotion, tissue response and neural plasticity. A fixed decoder degrades unless it is recalibrated or adapts.'],
+  bps: ['Bits per second', 'Information throughput. Selecting one of N targets carries log₂(N − 1) bits, and incorrect selections are subtracted from correct ones.'],
 };
 
 let tip;

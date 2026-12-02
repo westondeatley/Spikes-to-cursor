@@ -7,12 +7,19 @@ import { bci, BIN_S, DECODER_NAMES, initBci, step, resetDecoder } from '../core/
 import { bitsPerSecond } from '../core/decoding.js';
 import { fitCanvas, autoRedraw, css, alpha } from '../ui/plot.js';
 import { bindSegmented } from '../ui/controls.js';
+import { createSignalsPanel } from '../ui/signals-panel.js';
+import { createCompass } from '../ui/compass.js';
+import { createLeaderboard, cleanName } from '../core/leaderboard.js';
 
 const ROUND_S = 30;
 const MAX_SPEED = 3; // same cap as Stage 3: beyond this, neurons saturate
 const COUNTDOWN_S = 3;
-const BOARD_KEY = 'stc-leaderboard';
+const POLL_MS = 4000; // how often the shared board refreshes
 const BOARD_SHOW = 10;
+
+let signals = null;
+let compass = null;
+let idleAcc = 0;
 
 const game = {
   phase: 'idle', // idle | countdown | play | done
@@ -38,43 +45,78 @@ let active = false;
 let raf = 0;
 let lastT = 0;
 
-// ---------- leaderboard (per browser, which suits one projected screen) ----------
-function loadBoard() {
-  try {
-    const rows = JSON.parse(localStorage.getItem(BOARD_KEY) || '[]');
-    return Array.isArray(rows) ? rows : [];
-  } catch {
-    return [];
-  }
+// ---------- leaderboard ----------
+// Shared across the class when js/config.js has a Supabase project, otherwise per browser.
+const lb = createLeaderboard();
+let rows = [];
+let pollTimer = 0;
+
+function setupText(r) {
+  if (r.setup) return r.setup;
+  // entries saved by earlier versions of the app
+  return r.mode === 'mouse' ? `Mouse · ${r.grid}×${r.grid}` : `${r.decoderShort ?? ''} · ${r.neurons ?? ''} neurons · ${r.grid}×${r.grid}`;
 }
-function saveBoard(rows) {
-  try {
-    localStorage.setItem(BOARD_KEY, JSON.stringify(rows));
-  } catch {
-    /* storage unavailable: the board still works until the page reloads */
-  }
-}
-let board = [];
 
 function renderBoard() {
   const tbody = document.querySelector('#wg-board tbody');
-  const rows = [...board].sort((a, b) => b.bps - a.bps).slice(0, BOARD_SHOW);
+  const top = rows.slice(0, BOARD_SHOW);
   tbody.replaceChildren(
-    ...rows.map((r, i) => {
+    ...top.map((r, i) => {
       const tr = document.createElement('tr');
-      if (r.id === game.lastId) tr.className = 'board-latest';
-      const setup = r.mode === 'mouse' ? `Mouse · ${r.grid}×${r.grid}` : `${r.decoderShort} · ${r.neurons} neurons · day ${r.day} · ${r.grid}×${r.grid}`;
-      for (const [text, cls] of [[i + 1, 'rank'], [r.name, 'name'], [r.bps.toFixed(2), 'num strong'], [r.hits, 'num'], [r.misses, 'num'], [setup, 'setup']]) {
+      if (lb.isMine(r.id)) tr.className = 'board-latest';
+      for (const [text, cls] of [[i + 1, 'rank'], [r.name, 'name'], [Number(r.bps).toFixed(2), 'num strong'], [r.hits, 'num'], [r.misses, 'num'], [setupText(r), 'setup']]) {
         const td = document.createElement('td');
         td.className = cls;
         td.textContent = text;
         tr.append(td);
       }
+      // Hide a row on this screen only, e.g. an inappropriate name on the projector.
+      const td = document.createElement('td');
+      td.className = 'hide-cell';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hide-btn';
+      btn.textContent = '×';
+      btn.title = 'Hide this entry on this screen';
+      btn.setAttribute('aria-label', `Hide ${r.name} on this screen`);
+      btn.addEventListener('click', () => {
+        lb.hide(r.id);
+        rows = rows.filter((x) => x.id !== r.id);
+        renderBoard();
+      });
+      td.append(btn);
+      tr.append(td);
       return tr;
     })
   );
-  document.getElementById('wg-empty').hidden = rows.length > 0;
-  document.getElementById('wg-board').hidden = rows.length === 0;
+  document.getElementById('wg-empty').hidden = top.length > 0;
+  document.getElementById('wg-board').hidden = top.length === 0;
+  const meta = document.getElementById('wg-board-meta');
+  const count = rows.length ? ` · ${rows.length} score${rows.length === 1 ? '' : 's'}` : '';
+  if (!lb.shared) meta.textContent = `saved in this browser${count}`;
+  else if (lb.online) meta.textContent = `shared with the class · live${count}`;
+  else meta.textContent = 'class board unreachable · showing last update';
+  meta.classList.toggle('meta-live', lb.shared && lb.online);
+  const clearBtn = document.getElementById('wg-clear');
+  clearBtn.textContent = lb.shared ? 'Start fresh on this screen' : 'Clear leaderboard';
+  document.getElementById('wg-showall').hidden = !(lb.shared && lb.since() > 0);
+}
+
+async function refreshBoard() {
+  rows = await lb.list();
+  renderBoard();
+}
+
+function startPolling() {
+  stopPolling();
+  if (!lb.shared) return;
+  pollTimer = setInterval(() => {
+    if (document.visibilityState === 'visible' && game.phase !== 'play') refreshBoard();
+  }, POLL_MS);
+}
+function stopPolling() {
+  clearInterval(pollTimer);
+  pollTimer = 0;
 }
 
 // ---------- geometry ----------
@@ -136,6 +178,8 @@ function advance(dt) {
       const sp = Math.hypot(...game.intent);
       if (sp > MAX_SPEED) game.intent = game.intent.map((v) => (v * MAX_SPEED) / sp);
       const v = step(game.intent);
+      signals.onBin(bci.lastCounts);
+      compass.onBin(bci.lastCounts, game.intent, v);
       game.pos[0] += v[0] * BIN_S;
       game.pos[1] += v[1] * BIN_S;
       game.trail.push(game.pos.slice());
@@ -181,26 +225,40 @@ function finishRound(aborted) {
     return;
   }
   const bps = bitsPerSecond(game.grid * game.grid, game.hits, game.misses, ROUND_S);
-  const name = nameInput.value.trim() || `Player ${board.length + 1}`;
+  const name = cleanName(nameInput.value, `Player ${rows.length + 1}`);
+  const decoderShort = { pv: 'Pop. vector', linear: 'Linear', kalman: 'Kalman' }[bci.decoder];
   const entry = {
-    id: `${Date.now()}`,
     name,
-    bps,
+    bps: Math.round(bps * 100) / 100,
     hits: game.hits,
     misses: game.misses,
     grid: game.grid,
     mode: game.mode,
-    decoderShort: { pv: 'Pop. vector', linear: 'Linear', kalman: 'Kalman' }[bci.decoder],
-    neurons: bci.neurons,
-    day: bci.day,
+    setup: game.mode === 'mouse' ? `Mouse · ${game.grid}×${game.grid}` : `${decoderShort} · ${bci.neurons} neurons · day ${bci.day} · ${game.grid}×${game.grid}`,
   };
-  board.push(entry);
-  saveBoard(board);
-  game.lastId = entry.id;
-  renderBoard();
-  const rank = [...board].sort((a, b) => b.bps - a.bps).findIndex((r) => r.id === entry.id) + 1;
-  setOverlay(`${bps.toFixed(2)} bits/s`, `${name}: ${game.hits} hits, ${game.misses} misses. Rank ${rank} of ${board.length}.`);
-  nameInput.value = '';
+  setOverlay(`${bps.toFixed(2)} bits/s`, `${name}: ${game.hits} hits, ${game.misses} misses. Saving…`);
+  lb.submit(entry).then(async ({ entry: saved, savedTo }) => {
+    await refreshBoard();
+    const rank = rows.findIndex((r) => r.id === saved.id) + 1;
+    const where = savedTo === 'class' ? 'on the class board' : lb.shared ? 'on this computer (the class board could not be reached)' : '';
+    const rankText = rank > 0 ? `Rank ${rank} of ${rows.length}${where ? ` ${where}` : ''}.` : `Saved ${where}.`;
+    if (game.phase === 'done') setOverlay(`${bps.toFixed(2)} bits/s`, `${name}: ${game.hits} hits, ${game.misses} misses. ${rankText}`);
+  });
+}
+
+// Outside a round, the neurons keep firing at their baseline rates (no intended movement).
+function idleActivity(dt) {
+  if (game.mode === 'mouse') {
+    signals.setIdle('Mouse mode: the neurons are not used');
+    return;
+  }
+  idleAcc += dt;
+  while (idleAcc >= BIN_S) {
+    idleAcc -= BIN_S;
+    const v = step([0, 0]);
+    signals.onBin(bci.lastCounts);
+    compass.onBin(bci.lastCounts, [0, 0], v);
+  }
 }
 
 function tick(t) {
@@ -222,7 +280,10 @@ function tick(t) {
     advance(dt);
     if (game.tPhase >= ROUND_S) finishRound(false);
   }
+  if (game.phase !== 'play') idleActivity(dt);
   draw();
+  signals.draw();
+  compass.draw();
   updateReadouts();
   raf = requestAnimationFrame(tick);
 }
@@ -322,7 +383,7 @@ function updateUsing() {
     const stale = bci.day - bci.calibDay;
     el.textContent = `Decoder: ${DECODER_NAMES[bci.decoder]} · ${bci.neurons} neurons · day ${bci.day}${stale > 0 ? ` (calibration ${stale} days old)` : ''}. Change it in Stage 3.`;
   }
-  document.getElementById('wg-meta').textContent = `${game.grid} × ${game.grid} grid · ${ROUND_S} s · ${Math.log2(game.grid * game.grid - 1).toFixed(2)} bits per hit`;
+  document.getElementById('wg-meta').textContent = `${game.grid} × ${game.grid} · ${Math.log2(game.grid * game.grid - 1).toFixed(2)} bits per hit`;
 }
 
 export default {
@@ -334,8 +395,12 @@ export default {
     nameInput = document.getElementById('wg-name');
     startBtn = document.getElementById('wg-start');
     autoRedraw(canvas, draw);
-    board = loadBoard();
-    renderBoard();
+    signals = createSignalsPanel({ raster: document.getElementById('wg-raster'), seed: 91 });
+    autoRedraw(document.getElementById('wg-raster'), () => signals.draw());
+    const compassCv = document.getElementById('wg-compass');
+    compass = createCompass({ canvas: compassCv, getPop: () => bci.today });
+    autoRedraw(compassCv, () => compass.draw());
+    refreshBoard();
 
     bindSegmented(document.getElementById('wg-mode'), {
       initial: game.mode,
@@ -383,6 +448,10 @@ export default {
     const confirm = document.getElementById('wg-confirm');
     const clearBtn = document.getElementById('wg-clear');
     clearBtn.addEventListener('click', () => {
+      document.getElementById('wg-confirm-text').textContent = lb.shared
+        ? 'Show only scores posted from now on, on this screen?'
+        : 'Delete all scores saved in this browser?';
+      document.getElementById('wg-confirm-yes').textContent = lb.shared ? 'Start fresh' : 'Delete';
       confirm.hidden = false;
       clearBtn.hidden = true;
     });
@@ -391,21 +460,29 @@ export default {
       clearBtn.hidden = false;
     });
     document.getElementById('wg-confirm-yes').addEventListener('click', () => {
-      board = [];
-      saveBoard(board);
-      renderBoard();
+      lb.clear();
       confirm.hidden = true;
       clearBtn.hidden = false;
+      refreshBoard();
+    });
+    document.getElementById('wg-showall').addEventListener('click', () => {
+      lb.showAll();
+      refreshBoard();
     });
   },
   activate() {
+    initBci();
+    signals.setPopulation(bci.today);
     active = true;
     updateUsing();
+    refreshBoard();
+    startPolling();
     lastT = 0;
     raf = requestAnimationFrame(tick);
   },
   deactivate() {
     active = false;
+    stopPolling();
     cancelAnimationFrame(raf);
     if (game.phase === 'play' || game.phase === 'countdown') finishRound(true);
   },

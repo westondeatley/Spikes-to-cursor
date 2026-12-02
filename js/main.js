@@ -1,4 +1,4 @@
-// App shell: section routing (#hash), presenter keyboard controls, theme toggle, lesson clock.
+// App shell: section routing (#hash), presenter keyboard controls, theme toggle.
 
 import * as pipeline from './core/pipeline.js';
 import bandwidth from './sections/bandwidth.js';
@@ -92,50 +92,6 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     step(-1);
   }
-});
-
-// ---------- Lesson clock ----------
-// Planned minute windows for each stage; the stage you should be on is highlighted.
-const PLAN = { bandwidth: [0, 5], signal: [5, 12], sorting: [12, 20], decoding: [20, 30], webgrid: [30, 38], wrapup: [38, 40] };
-const LESSON_MIN = 40;
-const clockEl = document.querySelector('.clock');
-const clockTime = document.getElementById('clock-time');
-const clockFill = document.getElementById('clock-fill');
-const clockToggle = document.getElementById('clock-toggle');
-let elapsedMs = 0;
-let startedAt = null;
-let tick = null;
-
-function renderClock() {
-  const ms = elapsedMs + (startedAt ? Date.now() - startedAt : 0);
-  const sec = Math.floor(ms / 1000);
-  clockTime.textContent = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
-  const min = ms / 60000;
-  clockFill.style.width = `${Math.min(100, (min / LESSON_MIN) * 100)}%`;
-  clockEl.classList.toggle('over', min > LESSON_MIN);
-  document.querySelectorAll('#chain a').forEach((a) => {
-    const [lo, hi] = PLAN[a.dataset.section];
-    a.classList.toggle('now', ms > 0 && min >= lo && min < hi);
-  });
-}
-clockToggle.addEventListener('click', () => {
-  if (startedAt) {
-    elapsedMs += Date.now() - startedAt;
-    startedAt = null;
-    clearInterval(tick);
-    clockToggle.textContent = 'Resume';
-  } else {
-    startedAt = Date.now();
-    tick = setInterval(renderClock, 1000);
-    clockToggle.textContent = 'Pause';
-  }
-  renderClock();
-});
-document.getElementById('clock-reset').addEventListener('click', () => {
-  elapsedMs = 0;
-  if (startedAt) startedAt = Date.now();
-  else clockToggle.textContent = 'Start';
-  renderClock();
 });
 
 // ---------- Boot ----------

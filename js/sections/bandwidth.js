@@ -1,8 +1,8 @@
-// Stage 0: the bandwidth problem.
+// Stage 0: bandwidth.
 // A live electrode array (threads x 16 electrodes) plus a calculator comparing
 // what different data formats cost to transmit against the radio budget.
 
-import { fitCanvas, autoRedraw, css, alpha, FONT_MONO, FONT_SANS, decadeTicks } from '../ui/plot.js';
+import { fitCanvas, autoRedraw, css, alpha, FONT_MONO, FONT_SANS } from '../ui/plot.js';
 import { bindRange, logScale, fmt } from '../ui/controls.js';
 import { makeRng } from '../core/rng.js';
 
@@ -24,10 +24,10 @@ export function formats(p = s) {
   const idBits = Math.ceil(Math.log2(Math.max(2, p.ch)));
   const tsBits = 10; // timestamp within a 50 ms frame at 20 kHz: 1,000 slots
   return [
-    { name: 'Raw voltage', detail: `every sample, ${p.bits}-bit`, bps: p.ch * p.fsK * 1000 * p.bits },
-    { name: 'Spike waveforms', detail: '32 samples per spike', bps: p.ch * p.rate * (idBits + tsBits + 32 * p.bits) },
-    { name: 'Spike events', detail: 'channel ID + timestamp', bps: p.ch * p.rate * (idBits + tsBits) },
-    { name: 'Binned counts', detail: `spikes per ${p.bin} ms, 4-bit`, bps: p.ch * (1000 / p.bin) * 4 },
+    { name: 'Raw voltage', detail: 'every sample from every electrode', bps: p.ch * p.fsK * 1000 * p.bits },
+    { name: 'Spike waveforms', detail: 'a 1.6 ms snippet of each spike', bps: p.ch * p.rate * (idBits + tsBits + 32 * p.bits) },
+    { name: 'Spike events', detail: 'which electrode fired, and when', bps: p.ch * p.rate * (idBits + tsBits) },
+    { name: 'Binned counts', detail: `spikes per electrode every ${p.bin} ms`, note: "Neuralink's format", bps: p.ch * (1000 / p.bin) * 4 },
   ];
 }
 
@@ -91,88 +91,116 @@ function drawArray(dt = 0) {
   ctx.fillText(`${fmt.int(s.ch)} channels`, w - padX, h - 4);
 }
 
+/**
+ * Unit chart: one square = what the radio can carry in one second.
+ * A format that needs 205 squares needs 205 radios; one that needs 0.4 of a square fits.
+ */
 function drawBars() {
   const { ctx, w, h } = fitCanvas(barsCanvas);
+  if (w < 120 || h < 80) return;
   const rows = formats();
-  const narrow = w < 520;
-  const labelX = 14;
-  const left = narrow ? 128 : 186;
-  const right = 34;
-  const top = 30;
-  const bottom = 26;
-  const lo = 1e4, hi = 1e10;
-  const xOf = (v) => left + ((Math.log10(Math.max(lo, v)) - 4) / (Math.log10(hi) - 4)) * (w - left - right);
-  const rowH = (h - top - bottom) / rows.length;
+  const narrow = w < 560;
+  const padX = 14, top = 34, bottom = 10, rowGap = 12;
+  const labelW = narrow ? 150 : 230;
+  const gridX = padX + labelW;
+  const gridW = w - gridX - padX;
+  const labelH = 72;
+  const ink = css('--ink'), muted = css('--muted'), faint = css('--faint');
+  const good = css('--good'), bad = css('--bad'), well = css('--grid');
+  const units = rows.map((r) => r.bps / s.radio);
 
-  const ink = css('--ink'), muted = css('--muted'), faint = css('--faint'), grid = css('--grid');
-  const good = css('--accent'), bad = css('--bad'), panel = css('--panel');
-
-  // decade grid
-  ctx.font = `11px ${FONT_MONO}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  for (const t of decadeTicks(lo, hi)) {
-    const x = xOf(t);
-    ctx.strokeStyle = grid;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x + 0.5, top - 6);
-    ctx.lineTo(x + 0.5, h - bottom);
-    ctx.stroke();
-    if (!narrow || Math.log10(t) % 2 === 0) {
-      ctx.fillStyle = faint;
-      ctx.fillText(fmt.bps(t).replace('.0', ''), x, h - bottom + 6);
-    }
+  // Largest square size that lets every row fit in the panel.
+  let sz = 2, cols = 1, capped = false;
+  for (let size = 18; size >= 2; size -= 0.5) {
+    const step = size + Math.max(1, size * 0.22);
+    const c = Math.max(1, Math.floor(gridW / step));
+    const height = units.reduce((acc, u) => acc + Math.max(labelH, Math.ceil(Math.max(1, u) / c) * step), 0) + rowGap * (rows.length - 1);
+    sz = size;
+    cols = c;
+    if (height <= h - top - bottom) break;
+    if (size === 2) capped = true;
   }
+  const step = sz + Math.max(1, sz * 0.22);
 
-  rows.forEach((r, i) => {
-    const yMid = top + rowH * i + rowH / 2;
-    const fits = r.bps <= s.radio;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = ink;
-    ctx.font = `600 ${narrow ? 12 : 13}px ${FONT_SANS}`;
-    ctx.fillText(r.name, labelX, yMid - 2);
-    ctx.fillStyle = faint;
-    ctx.font = `${narrow ? 10.5 : 11.5}px ${FONT_SANS}`;
-    ctx.fillText(r.detail, labelX, yMid + 13);
-
-    const barH = Math.min(22, rowH * 0.5);
-    const x1 = xOf(r.bps);
-    ctx.fillStyle = alpha(fits ? good : bad, 0.85);
-    ctx.fillRect(left, yMid - barH / 2, Math.max(2, x1 - left), barH);
-
-    const text = `${fmt.bps(r.bps)}  ${fits ? 'fits' : `${fmt.int(r.bps / s.radio)}× over`}`;
-    ctx.font = `500 12px ${FONT_MONO}`;
-    const tw = ctx.measureText(text).width;
-    const inside = x1 + 8 + tw > w - 4;
-    ctx.textBaseline = 'middle';
-    if (inside) {
-      ctx.textAlign = 'right';
-      ctx.fillStyle = panel;
-      ctx.fillText(text, x1 - 8, yMid);
-    } else {
-      ctx.textAlign = 'left';
-      ctx.fillStyle = fits ? muted : bad;
-      ctx.fillText(text, x1 + 8, yMid);
-    }
-  });
-
-  // radio budget line
-  const xr = Math.round(xOf(s.radio)) + 0.5;
+  // legend
+  ctx.font = `12px ${FONT_SANS}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
   ctx.strokeStyle = ink;
   ctx.lineWidth = 1.5;
-  ctx.setLineDash([5, 4]);
-  ctx.beginPath();
-  ctx.moveTo(xr, top - 8);
-  ctx.lineTo(xr, h - bottom);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.fillStyle = ink;
-  ctx.font = `600 12px ${FONT_SANS}`;
-  ctx.textBaseline = 'bottom';
-  ctx.textAlign = xr > w - 140 ? 'right' : 'left';
-  ctx.fillText(`Radio budget ${fmt.bps(s.radio)}`, xr + (ctx.textAlign === 'left' ? 6 : -6), top - 10);
+  ctx.strokeRect(padX + 0.75, 12.75, 12, 12);
+  ctx.fillStyle = muted;
+  ctx.fillText(`= what the radio can send each second (${fmt.bps(s.radio)})`, padX + 20, 19);
+
+  let y = top;
+  rows.forEach((r, i) => {
+    const u = units[i];
+    const fits = u <= 1;
+    const nRows = Math.ceil(Math.max(1, u) / cols);
+    const blockH = Math.max(labelH, nRows * step);
+
+    // label column
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = ink;
+    ctx.font = `600 ${narrow ? 13 : 14}px ${FONT_SANS}`;
+    ctx.fillText(r.name, padX, y);
+    if (r.note) {
+      const nw = ctx.measureText(r.name).width;
+      ctx.font = `600 11px ${FONT_SANS}`;
+      const tw = ctx.measureText(r.note).width;
+      ctx.fillStyle = css('--accent-soft');
+      ctx.fillRect(padX + nw + 8, y - 1, tw + 10, 17);
+      ctx.fillStyle = css('--accent');
+      ctx.fillText(r.note, padX + nw + 13, y + 2);
+    }
+    ctx.font = `12px ${FONT_SANS}`;
+    ctx.fillStyle = muted;
+    ctx.fillText(r.detail, padX, y + 19);
+    ctx.font = `500 12px ${FONT_MONO}`;
+    ctx.fillStyle = faint;
+    ctx.fillText(fmt.bps(r.bps), padX, y + 37);
+    ctx.font = `600 12.5px ${FONT_SANS}`;
+    ctx.fillStyle = fits ? good : bad;
+    const verdict = fits ? `fits · ${Math.max(1, Math.round(u * 100))}% of the radio` : `${u >= 10 ? fmt.int(u) : u.toFixed(1)}× too much`;
+    ctx.fillText(verdict, padX, y + 54);
+
+    // squares
+    const whole = Math.floor(u);
+    const frac = u - whole;
+    const maxSquares = capped ? Math.floor(((h - y - bottom) / step)) * cols : Infinity;
+    const drawn = Math.min(Math.ceil(u), maxSquares);
+    for (let k = 0; k < Math.max(1, drawn); k++) {
+      const cx = gridX + (k % cols) * step;
+      const cy = y + Math.floor(k / cols) * step;
+      const fill = k < whole ? 1 : frac;
+      ctx.fillStyle = well;
+      ctx.fillRect(cx, cy, sz, sz);
+      if (fill > 0) {
+        ctx.fillStyle = fits ? good : bad;
+        ctx.fillRect(cx, cy + sz * (1 - fill), sz, sz * fill);
+      }
+    }
+    // outline the first square: the one radio the implant actually has
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(gridX + 0.75, y + 0.75, sz - 1.5, sz - 1.5);
+    if (drawn < Math.ceil(u)) {
+      ctx.fillStyle = bad;
+      ctx.font = `600 12px ${FONT_MONO}`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(`+${fmt.int(Math.ceil(u) - drawn)} more`, w - padX, y + blockH);
+    }
+    if (fits) {
+      ctx.fillStyle = faint;
+      ctx.font = `12px ${FONT_SANS}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('fits inside one radio', gridX + sz + 10, y + sz / 2);
+    }
+    y += blockH + rowGap;
+  });
 }
 
 function loop(t) {

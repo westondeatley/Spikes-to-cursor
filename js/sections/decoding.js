@@ -6,6 +6,8 @@ import { bci, bciEvents, BIN_S, DECODER_NAMES, initBci, setNeurons, setDay, setD
 import { correlation } from '../core/decoding.js';
 import { fitCanvas, autoRedraw, css, alpha, FONT_MONO, FONT_SANS } from '../ui/plot.js';
 import { bindRange, bindSegmented } from '../ui/controls.js';
+import { createSignalsPanel } from '../ui/signals-panel.js';
+import { createCompass } from '../ui/compass.js';
 
 const MAX_SPEED = 3; // workspace units per second
 const HIST_BINS = 200; // 4 s of history for the live match score
@@ -17,7 +19,6 @@ const view = {
   intent: [0, 0],
   dec: [0, 0],
   decVel: [0, 0],
-  firing: new Float64Array(0),
   histI: [[], []],
   histD: [[], []],
   trailI: [],
@@ -25,14 +26,15 @@ const view = {
   acc: 0,
 };
 
-let workCv, compassCv, scoresCv;
-let redrawScores;
+let workCv, compassCv;
 let running = false;
 let raf = 0;
 let lastT = 0;
 let lastReadout = 0;
 let nControl, dayControl, decoderSeg;
 let geom = null;
+let signals = null;
+let compass = null;
 
 // ---------- coordinates ----------
 function workspaceGeom(w, h) {
@@ -64,8 +66,8 @@ function binStep() {
   view.dec = [Math.max(-1, Math.min(1, view.dec[0] + vd[0] * BIN_S)), Math.max(-1, Math.min(1, view.dec[1] + vd[1] * BIN_S))];
 
   const z = bci.lastCounts;
-  if (view.firing.length !== z.length) view.firing = new Float64Array(z.length);
-  for (let i = 0; i < z.length; i++) view.firing[i] = 0.82 * view.firing[i] + 0.18 * (z[i] / BIN_S);
+  signals.onBin(z);
+  compass.onBin(z, view.intent, vd);
 
   for (let d = 0; d < 2; d++) {
     view.histI[d].push(view.intent[d]);
@@ -156,120 +158,6 @@ function drawWorkspace() {
   }
 }
 
-function arrow(ctx, x, y, vx, vy, color, width) {
-  const len = Math.hypot(vx, vy);
-  if (len < 2) return;
-  const ex = x + vx, ey = y + vy;
-  const ux = vx / len, uy = vy / len;
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineWidth = width;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(ex - ux * 6, ey - uy * 6);
-  ctx.stroke();
-  const hs = 6 + width * 1.5;
-  ctx.beginPath();
-  ctx.moveTo(ex, ey);
-  ctx.lineTo(ex - ux * hs - uy * hs * 0.6, ey - uy * hs + ux * hs * 0.6);
-  ctx.lineTo(ex - ux * hs + uy * hs * 0.6, ey - uy * hs - ux * hs * 0.6);
-  ctx.closePath();
-  ctx.fill();
-}
-
-function drawCompass() {
-  const { ctx, w, h } = fitCanvas(compassCv);
-  if (w < 100 || h < 100) return;
-  const cx = w / 2, cy = h / 2 - 6;
-  const R = Math.min(w, h) / 2 - 44;
-  const accent = css('--accent'), faint = css('--faint'), ink = css('--ink'), grid = css('--grid');
-
-  ctx.strokeStyle = grid;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(cx, cy, R, 0, Math.PI * 2);
-  ctx.moveTo(cx - R, cy);
-  ctx.lineTo(cx + R, cy);
-  ctx.moveTo(cx, cy - R);
-  ctx.lineTo(cx, cy + R);
-  ctx.stroke();
-  ctx.font = `11px ${FONT_MONO}`;
-  ctx.fillStyle = faint;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('right', cx + R + 24, cy);
-  ctx.fillText('left', cx - R - 22, cy);
-  ctx.fillText('up', cx, cy - R - 14);
-  ctx.fillText('down', cx, cy + R + 14);
-
-  const pop = bci.today;
-  const dotR = pop.length > 120 ? 3.2 : 4.2;
-  for (let i = 0; i < pop.length; i++) {
-    const u = pop[i];
-    const f = view.firing[i] ?? u.base;
-    const above = Math.max(0, Math.min(1, (f - u.base) / (u.depth * 1.4 + 1e-6)));
-    const px = cx + R * Math.cos(u.theta), py = cy - R * Math.sin(u.theta);
-    const lost = u.depth < 3;
-    ctx.beginPath();
-    ctx.arc(px, py, dotR + above * 3, 0, Math.PI * 2);
-    if (lost) {
-      ctx.strokeStyle = faint;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = alpha(accent, 0.16 + 0.84 * above);
-      ctx.fill();
-    }
-  }
-  const s = (R * 0.85) / 2;
-  arrow(ctx, cx, cy, view.intent[0] * s, -view.intent[1] * s, alpha(ink, 0.55), 2);
-  arrow(ctx, cx, cy, view.decVel[0] * s, -view.decVel[1] * s, accent, 3.5);
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'bottom';
-  ctx.fillStyle = faint;
-  ctx.fillText(`${pop.length} neurons · brighter = firing more`, 12, h - 8);
-}
-
-function drawScores() {
-  if (!bci.scores) return;
-  const { ctx, w, h } = fitCanvas(scoresCv);
-  const keys = ['pv', 'linear', 'kalman'];
-  const padL = 14, padR = 16, top = 22, bottom = 44;
-  const rowH = (h - top - bottom) / keys.length;
-  const barX = padL, barW = w - padL - padR;
-  const accent = css('--accent'), trace = css('--trace'), ink = css('--ink'), faint = css('--faint');
-
-  keys.forEach((k, i) => {
-    const y = top + i * rowH;
-    const r2 = bci.scores[k];
-    const sel = k === bci.decoder;
-    ctx.font = `${sel ? 600 : 500} 13px ${FONT_SANS}`;
-    ctx.fillStyle = sel ? ink : css('--muted');
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(DECODER_NAMES[k], barX, y + 16);
-    ctx.textAlign = 'right';
-    ctx.font = `600 13px ${FONT_MONO}`;
-    ctx.fillText(r2 > 0 ? `${Math.round(r2 * 100)}%` : 'below 0', barX + barW, y + 16);
-    const by = y + 24;
-    const bh = Math.min(16, rowH - 34);
-    ctx.fillStyle = css('--grid');
-    ctx.fillRect(barX, by, barW, bh);
-    ctx.fillStyle = sel ? accent : alpha(trace, 0.45);
-    ctx.fillRect(barX, by, barW * Math.max(0, Math.min(1, r2)), bh);
-  });
-  ctx.font = `11.5px ${FONT_MONO}`;
-  ctx.fillStyle = faint;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'bottom';
-  const stale = bci.day - bci.calibDay;
-  ctx.fillText(`share of movement explained · day ${bci.day}`, padL, h - 22);
-  ctx.fillStyle = stale > 0 ? css('--bad') : faint;
-  ctx.fillText(stale > 0 ? `calibration is ${stale} day${stale > 1 ? 's' : ''} old` : 'freshly calibrated', padL, h - 6);
-}
-
 function updateReadouts(now) {
   if (now - lastReadout < 250) return;
   lastReadout = now;
@@ -300,7 +188,12 @@ function updateStatic() {
       ? `Calibrated on day ${bci.calibDay}, ${stale} day${stale > 1 ? 's' : ''} ago. The neurons have shifted since then.`
       : `Calibrated on day ${bci.calibDay} with 60 s of practice reaches.`;
   hint.classList.toggle('hint-warn', stale > 0);
-  redrawScores();
+  // Each decoder's held-out R², shown on its button so they can be compared at a glance.
+  for (const key of Object.keys(DECODER_NAMES)) {
+    const v = bci.scores?.[key];
+    const el = document.getElementById(`dec-score-${key}`);
+    if (el) el.textContent = v === undefined ? '–' : v > 0 ? `${Math.round(v * 100)}%` : '<0';
+  }
 }
 
 function loop(t) {
@@ -313,7 +206,8 @@ function loop(t) {
     binStep();
   }
   drawWorkspace();
-  drawCompass();
+  compass.draw();
+  signals.draw();
   updateReadouts(t);
   raf = requestAnimationFrame(loop);
 }
@@ -329,11 +223,25 @@ export default {
     initBci();
     workCv = document.getElementById('dec-work');
     compassCv = document.getElementById('dec-compass');
-    scoresCv = document.getElementById('dec-scores');
     autoRedraw(workCv, drawWorkspace);
-    autoRedraw(compassCv, drawCompass);
-    redrawScores = autoRedraw(scoresCv, drawScores);
+    signals = createSignalsPanel({
+      raster: document.getElementById('dec-raster'),
+      scope: document.getElementById('dec-scope'),
+      meta: document.getElementById('dec-neuron-meta'),
+    });
+    signals.setPopulation(bci.today);
+    autoRedraw(document.getElementById('dec-raster'), signals.draw);
+    autoRedraw(document.getElementById('dec-scope'), signals.draw);
+    compass = createCompass({
+      canvas: compassCv,
+      getPop: () => bci.today,
+      getSelected: () => signals.selectedIndex(),
+      onPick: (i) => signals.select(i),
+      caption: 'brighter = firing more · click a dot',
+    });
+    autoRedraw(compassCv, () => compass.draw());
 
+    // Mouse position in the workspace is the intended movement.
     workCv.addEventListener('pointermove', (e) => (view.mouse = toWork(e)));
     workCv.addEventListener('pointerleave', () => {
       view.mouse = null;
@@ -376,6 +284,7 @@ export default {
     document.getElementById('dec-recenter').addEventListener('click', recenter);
 
     for (const ev of ['calibrated', 'scored', 'day', 'decoder']) bciEvents.addEventListener(ev, () => running && updateStatic());
+    for (const ev of ['calibrated', 'day']) bciEvents.addEventListener(ev, () => signals.setPopulation(bci.today));
   },
   activate() {
     nControl.set(bci.neurons);
