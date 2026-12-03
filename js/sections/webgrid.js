@@ -192,20 +192,21 @@ function select() {
     game.hits++;
     newTarget();
     sound.hit();
+    flashPanel('flash-hit');
   } else {
     game.misses++;
     sound.miss();
-    flashMiss();
+    flashPanel('flash-miss');
   }
   game.flash = { cell, good, t: performance.now() };
 }
 
-/** Flash the game panel red after a wrong selection. */
-function flashMiss() {
+/** Flash the game panel green after a correct selection, red after a wrong one. */
+function flashPanel(cls) {
   const panel = canvas.closest('.panel');
-  panel.classList.remove('flash-miss');
-  void panel.offsetWidth; // restart the animation if misses come quickly
-  panel.classList.add('flash-miss');
+  panel.classList.remove('flash-hit', 'flash-miss');
+  void panel.offsetWidth; // restart the animation if selections come quickly
+  panel.classList.add(cls);
 }
 
 // ---------- simulation ----------
