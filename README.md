@@ -33,7 +33,7 @@ Each stage opens with a short list of key points, including an "in the field" no
 - **Live electrode** (`js/core/electrode.js`): streams a selected neuron's spikes onto LFP, line noise, thermal noise and background units 20 ms at a time, then band-pass filters it with a stateful streaming filter, so the decoder's spike counts can be seen as a voltage signal.
 - **Signals panel** (`js/ui/signals-panel.js`): a scrolling raster sorted by preferred direction, shaded where each neuron fires above its baseline, so the band of neurons tuned to the current movement stands out.
 - **Webgrid** (`js/sections/webgrid.js`): pointer-locked closed-loop control and the achieved bitrate, B = log₂(N − 1) · max(0, correct − wrong) / t.
-- **Game feedback** (`js/ui/sound.js`): 8-bit style hit, miss, countdown and end-of-round sounds synthesized with the Web Audio API, plus a red flash on wrong selections.
+- **Game feedback** (`js/ui/sound.js`): 8-bit style hit, miss, countdown and end-of-round sounds synthesized with the Web Audio API, plus a green flash on correct selections and a red flash on wrong ones.
 - **Difficulty scoring** (`js/core/scoring.js`): the leaderboard score is bits per second × (96 / neurons)^¼ × (1 + 3.6 (days since calibration / 30)^2.5). Both factors were fit to how much the simulated player's bitrate drops with fewer neurons and older calibrations.
 - **Leaderboard** (`js/core/leaderboard.js`): posts scores to a Supabase table through its REST API, polls for new scores, and falls back to browser storage when no database is configured or it can't be reached.
 
@@ -85,13 +85,13 @@ The board shows scores from the last 12 hours. Delete practice rows in the **Tab
 
 ## References
 
-- Neuralink Compression Challenge: 1,024 electrodes, 20 kHz, 10-bit samples, ~1 Mb/s wireless. <https://content.neuralink.com/compression-challenge/README.html>
-- Neuralink's implant detects spikes on chip and sends binned counts for cursor control. *IEEE Spectrum*. <https://spectrum.ieee.org/elon-musk-brain-neuralink>
+- Neuralink Compression Challenge specs (1,024 electrodes, 20 kHz, 10-bit samples, ~1 Mb/s wireless, < 10 mW), as summarized by neurotech-berkeley. <https://github.com/neurotech-berkeley/neural_lossless_compression>
+- Neuralink's implant detects spikes on chip and sends binned counts for cursor control. *IEEE Spectrum* (2021). <https://spectrum.ieee.org/elon-musk-brain-neuralink>
 - Quiroga, Nadasdy & Ben-Shaul (2004). Unsupervised spike detection and sorting with wavelets and superparamagnetic clustering. *Neural Computation*.
-- Trautmann et al. (2019). Accurate estimation of neural population dynamics without spike sorting. *Neuron*.
+- Trautmann et al. (2019). Accurate estimation of neural population dynamics without spike sorting. *Neuron*. <https://pmc.ncbi.nlm.nih.gov/articles/7002296>
 - Georgopoulos et al. (1982, 1986). Cosine tuning and the population vector in motor cortex.
 - Wu et al. (2003). Neural decoding of cursor motion using a Kalman filter. *NeurIPS*.
 - Gilja et al. (2012). A high-performance neural prosthesis enabled by control algorithm design. *Nature Neuroscience*.
-- Gilja et al. (2015). Clinical translation of a high-performance neural prosthesis. *Nature Medicine*.
+- Gilja et al. (2015). Clinical translation of a high-performance neural prosthesis. *Nature Medicine*. <https://pmc.ncbi.nlm.nih.gov/articles/PMC4805425>
 - Nuyujukian et al. (2015). A high-performance keyboard neural prosthesis enabled by task optimization. *IEEE TBME*.
 - Neuralink Webgrid. <https://neuralink.com/webgrid>

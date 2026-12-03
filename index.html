@@ -52,7 +52,7 @@
         <li>Neuralink's N1 implant records from 1,024 electrodes on 64 flexible threads, sampling each one about 20,000 times per second at 10-bit resolution.</li>
         <li>That adds up to roughly 200 megabits per second, while the implant's wireless link carries about 1 megabit per second.</li>
         <li>The implant therefore has to reduce its data more than 200-fold on the chip, with a total power budget under 10 milliwatts so it doesn't heat the surrounding tissue.</li>
-        <li class="in-field">In the field, Neuralink's implant detects spikes on the chip and sends spike counts in 25 ms bins for cursor control (<a href="https://spectrum.ieee.org/elon-musk-brain-neuralink" target="_blank" rel="noopener">IEEE Spectrum</a>).</li>
+        <li class="in-field">In the field, Neuralink's implant detects spikes on the chip and sends spike counts in 25 ms bins for cursor control (<a href="https://spectrum.ieee.org/elon-musk-brain-neuralink" target="_blank" rel="noopener">IEEE Spectrum, 2021</a>).</li>
       </ul>
 
 
@@ -95,7 +95,7 @@
         </div>
       </div>
 
-      <p class="aside">Losing spike shape costs less than it seems. Population activity estimated from unsorted threshold crossings closely matches estimates from sorted neurons (<a href="https://www.simonsfoundation.org/2019/07/01/how-important-is-spike-sorting/" target="_blank" rel="noopener">Trautmann et al., 2019</a>), so clinical BCIs commonly decode without sorting spikes at all.</p>
+      <p class="aside">Losing spike shape costs less than it seems. Population activity estimated from unsorted threshold crossings closely matches estimates from sorted neurons (<a href="https://pmc.ncbi.nlm.nih.gov/articles/7002296" target="_blank" rel="noopener">Trautmann et al., 2019</a>), so clinical BCIs commonly decode without sorting spikes at all.</p>
 
       <div class="notes">
         <article class="note">
@@ -118,7 +118,7 @@
           <p class="note-small">An event is an electrode ID plus a 10-bit timestamp. Counts use 4 bits per bin, enough for 0–15 spikes. Waveforms add 32 samples per spike.</p>
         </article>
       </div>
-      <p class="source">Implant figures from the <a href="https://content.neuralink.com/compression-challenge/README.html" target="_blank" rel="noopener">Neuralink Compression Challenge</a>: 1,024 electrodes, 20 kHz, 10-bit samples, about 1 Mb/s radio, under 10 mW total power.</p>
+      <p class="source">Implant figures from Neuralink's Compression Challenge, as summarized in <a href="https://github.com/neurotech-berkeley/neural_lossless_compression" target="_blank" rel="noopener">neurotech-berkeley's neural_lossless_compression repository</a>: 1,024 electrodes, 20 kHz, 10-bit samples, about 1 Mb/s radio, under 10 mW total power.</p>
     </section>
 
     <!-- ============ STAGE 1: SIGNAL & FILTERING ============ -->
@@ -133,7 +133,7 @@
         <li>A <button class="term" data-term="band-pass">band-pass filter</button> removes the LFP and line noise along with high-frequency noise, so spikes stand out clearly against the remaining background.</li>
         <li>Raising the high-pass cutoff lowers the noise but also shrinks the spike, making small neurons harder to detect.</li>
         <li>An implant has to filter <button class="term" data-term="causal">causally</button>, using only past samples, which distorts spike shape slightly. Offline analysis can filter forward and backward to avoid this.</li>
-        <li class="in-field">In the field, Neuralink's implant detects spikes on the chip in real time (<a href="https://spectrum.ieee.org/elon-musk-brain-neuralink" target="_blank" rel="noopener">IEEE Spectrum</a>).</li>
+        <li class="in-field">In the field, Neuralink's implant detects spikes on the chip in real time (<a href="https://spectrum.ieee.org/elon-musk-brain-neuralink" target="_blank" rel="noopener">IEEE Spectrum, 2021</a>).</li>
       </ul>
 
       <div class="bench">
@@ -230,7 +230,7 @@
         <li>A threshold too close to the noise counts noise as spikes, and one set too deep misses the smaller neurons.</li>
         <li>Each neuron near the electrode produces a characteristic waveform, shaped by its cell type and its distance from the electrode.</li>
         <li><button class="term" data-term="pca">PCA</button> reduces each waveform to a few numbers, so spikes from the same neuron form a cluster that <button class="term" data-term="kmeans">k-means</button> can separate.</li>
-        <li class="in-field">In the field, clinical BCIs usually skip sorting and decode unsorted threshold crossings, which capture population activity nearly as well (<a href="https://www.simonsfoundation.org/2019/07/01/how-important-is-spike-sorting/" target="_blank" rel="noopener">Trautmann et al., 2019</a>).</li>
+        <li class="in-field">In the field, clinical BCIs usually skip sorting and decode unsorted threshold crossings, which capture population activity nearly as well (<a href="https://pmc.ncbi.nlm.nih.gov/articles/7002296" target="_blank" rel="noopener">Trautmann et al., 2019</a>).</li>
       </ul>
 
       <div class="stats" aria-live="polite">
@@ -328,7 +328,7 @@
         <li>The simulated neurons here follow that model. Each has its own preferred direction, baseline rate, and tuning depth, and its spike count in each 20 ms bin is drawn at random (Poisson) around the rate your mouse movement implies.</li>
         <li>Any single neuron is too noisy to trust, but a decoder that combines the whole population can recover the intended velocity.</li>
         <li>Decoders are fit during <button class="term" data-term="calibration">calibration</button>, while the participant watches a cursor move to targets and imagines moving it.</li>
-        <li class="in-field">In the field, a recalibrated Kalman filter (ReFIT) was the standard for cursor control in BrainGate trials (<a href="https://escholarship.org/uc/item/6fj8773v" target="_blank" rel="noopener">Gilja et al., 2015</a>), and Neuralink reported in October 2026 that its decoders now use encoders pretrained on more than 50,000 hours of participants' unlabeled recordings (<a href="https://teslanorth.com/2026/10/02/neuralink-pretraining-50000-hours-bci-record/" target="_blank" rel="noopener">TeslaNorth</a>).</li>
+        <li class="in-field">In the field, a recalibrated Kalman filter (ReFIT) was the standard for cursor control in BrainGate trials (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4805425" target="_blank" rel="noopener">Gilja et al., 2015</a>), and Neuralink reported in October 2026 that its decoders now use encoders pretrained on each participant's own unlabeled recordings, drawing on more than 50,000 hours streamed across its trials (<a href="https://teslanorth.com/2026/10/02/neuralink-pretraining-50000-hours-bci-record/" target="_blank" rel="noopener">TeslaNorth</a>).</li>
       </ul>
 
       <div class="bench">
@@ -588,7 +588,7 @@
         <p>If you could only send 1% of the data, which 1% would you keep? Should the decoder adapt to the brain, or should the brain learn the decoder? Who should own the data an implant records?</p>
       </div>
 
-      <p class="source">References: Georgopoulos et al. (1982, 1986), cosine tuning and the population vector · Wu et al. (2003), Kalman filter decoding · Quiroga et al. (2004), spike detection and sorting · Gilja et al. (2012, 2015), ReFIT and its clinical translation · Nuyujukian et al. (2015), achieved bitrate · Trautmann et al. (2019), population dynamics without spike sorting · <a href="https://content.neuralink.com/compression-challenge/README.html" target="_blank" rel="noopener">Neuralink Compression Challenge</a> · <a href="https://neuralink.com/webgrid" target="_blank" rel="noopener">Neuralink Webgrid</a> · <a href="https://spectrum.ieee.org/elon-musk-brain-neuralink" target="_blank" rel="noopener">IEEE Spectrum</a>.</p>
+      <p class="source">References: Georgopoulos et al. (1982, 1986), cosine tuning and the population vector · Wu et al. (2003), Kalman filter decoding · Quiroga et al. (2004), spike detection and sorting · Gilja et al. (2012), ReFIT · <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4805425" target="_blank" rel="noopener">Gilja et al. (2015)</a>, ReFIT in BrainGate participants · Nuyujukian et al. (2015), achieved bitrate · <a href="https://pmc.ncbi.nlm.nih.gov/articles/7002296" target="_blank" rel="noopener">Trautmann et al. (2019)</a>, population dynamics without spike sorting · <a href="https://github.com/neurotech-berkeley/neural_lossless_compression" target="_blank" rel="noopener">Neuralink Compression Challenge specs (neurotech-berkeley)</a> · <a href="https://neuralink.com/webgrid" target="_blank" rel="noopener">Neuralink Webgrid</a> · <a href="https://spectrum.ieee.org/elon-musk-brain-neuralink" target="_blank" rel="noopener">IEEE Spectrum (2021)</a>.</p>
     </section>
 
   </main>
