@@ -446,6 +446,14 @@
                 <div class="game-overlay" id="wg-overlay">
                   <p class="overlay-big" id="wg-overlay-big">Ready?</p>
                   <p class="overlay-small" id="wg-overlay-small">Type a name, then press Start. Click (or press Space) when the cursor is on the lit square.</p>
+                  <form class="overlay-form" id="wg-name-form" hidden>
+                    <label class="visually-hidden" for="wg-name-late">Your name</label>
+                    <input type="text" id="wg-name-late" maxlength="24" autocomplete="off" placeholder="Your name">
+                    <div class="overlay-actions">
+                      <button class="btn btn-primary" type="submit">Save score</button>
+                      <button class="btn btn-quiet" id="wg-name-skip" type="button">Skip</button>
+                    </div>
+                  </form>
                 </div>
               </div>
             </figure>

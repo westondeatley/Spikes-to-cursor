@@ -45,6 +45,8 @@ const game = {
 };
 
 let canvas, overlay, overlayBig, overlaySmall, nameInput, startBtn;
+let nameForm, lateName;
+let pending = null; // a finished round waiting for the player to type a name
 let geom = null;
 let active = false;
 let raf = 0;
@@ -241,6 +243,18 @@ function advance(dt) {
 }
 
 // ---------- rounds ----------
+/** Save a round that was waiting for a name, with whatever name was given (or the default). */
+function savePending(rawName) {
+  if (!pending) return;
+  const round = pending;
+  pending = null;
+  nameForm.hidden = true;
+  const name = cleanName(rawName, round.entry.name);
+  round.entry.name = name;
+  if (rawName && rawName.trim()) nameInput.value = name; // remember it for the next round
+  saveRound(round);
+}
+
 function setOverlay(big, small, color = '') {
   overlayBig.style.color = color;
   overlay.hidden = !big;
@@ -250,6 +264,7 @@ function setOverlay(big, small, color = '') {
 
 function startRound() {
   if (game.phase === 'countdown' || game.phase === 'play') return;
+  if (pending) savePending(lateName.value); // don't lose a score that was never named
   sound.unlock(); // browsers only allow audio after a click
   lastTick = 0;
   initBci();
@@ -281,10 +296,10 @@ function finishRound(aborted) {
   const bps = Math.round(bitsPerSecond(game.grid * game.grid, game.hits, game.misses, ROUND_S) * 100) / 100;
   const mult = currentMult();
   const pts = score(bps, mult);
-  const name = cleanName(nameInput.value, `Player ${rows.length + 1}`);
+  const typed = nameInput.value.trim();
   const bciRound = game.mode === 'bci';
   const entry = {
-    name,
+    name: cleanName(typed, `Player ${rows.length + 1}`),
     bps,
     hits: game.hits,
     misses: game.misses,
@@ -299,8 +314,24 @@ function finishRound(aborted) {
   const big = bciRound ? `${pts.toFixed(2)} points` : `${bps.toFixed(2)} bits/s`;
   const detail = bciRound ? `${bps.toFixed(2)} bits/s × ${mult.toFixed(2)} difficulty · ${game.hits} hits, ${game.misses} misses.` : `${game.hits} hits, ${game.misses} misses.`;
   const color = scoreColor(bciRound ? pts : bps);
-  setOverlay(big, `${name}: ${detail} Saving…`, color);
   showTab(game.mode);
+  const round = { entry, big, detail, color, bciRound };
+  if (!typed) {
+    // No name yet: ask for one on the results screen before saving.
+    pending = round;
+    setOverlay(big, `${detail} Add your name to save this score to the leaderboard.`, color);
+    lateName.value = '';
+    nameForm.hidden = false;
+    lateName.focus();
+    return;
+  }
+  saveRound(round);
+}
+
+/** Save a finished round and show its rank. */
+function saveRound({ entry, big, detail, color, bciRound }) {
+  const name = entry.name;
+  setOverlay(big, `${name}: ${detail} Saving…`, color);
   lb.submit(entry).then(async ({ entry: saved, savedTo }) => {
     scrollToId = saved.id;
     await refreshBoard();
@@ -487,6 +518,15 @@ export default {
     overlaySmall = document.getElementById('wg-overlay-small');
     nameInput = document.getElementById('wg-name');
     startBtn = document.getElementById('wg-start');
+    nameForm = document.getElementById('wg-name-form');
+    lateName = document.getElementById('wg-name-late');
+    nameForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      savePending(lateName.value);
+    });
+    document.getElementById('wg-name-skip').addEventListener('click', () => savePending(''));
+    // Keep Space / Enter in the name box from reaching the game's selection keys.
+    lateName.addEventListener('keydown', (e) => e.stopPropagation());
     autoRedraw(canvas, draw);
     signals = createSignalsPanel({ raster: document.getElementById('wg-raster'), seed: 91 });
     autoRedraw(document.getElementById('wg-raster'), () => signals.draw());
