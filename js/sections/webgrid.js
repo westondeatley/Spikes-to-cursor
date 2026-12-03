@@ -1,12 +1,15 @@
 // Stage 4: Webgrid challenge.
-// A grid selection task scored in bits per second. In BCI mode the cursor is moved by the
-// Stage 3 decoder: mouse motion -> intended velocity -> simulated spikes -> decoded velocity.
+// A grid selection task (6 x 6, 8 x 8 or 12 x 12) scored in bits per second. In BCI mode the cursor is moved by
+// the decoder: mouse motion -> intended velocity -> simulated spikes -> decoded velocity.
+// The leaderboard score is bits per second times a difficulty bonus (js/core/scoring.js).
 // The real pointer is hidden, so the player steers by watching the decoded cursor (closed loop).
 
-import { bci, BIN_S, DECODER_NAMES, initBci, step, resetDecoder } from '../core/bci.js';
+import { bci, BIN_S, initBci, step, resetDecoder, setDecoder, setNeurons, setDay } from '../core/bci.js';
 import { bitsPerSecond } from '../core/decoding.js';
 import { fitCanvas, autoRedraw, css, alpha } from '../ui/plot.js';
-import { bindSegmented } from '../ui/controls.js';
+import { bindSegmented, bindRange, bindSwitch } from '../ui/controls.js';
+import { sound } from '../ui/sound.js';
+import { difficulty, score } from '../core/scoring.js';
 import { createSignalsPanel } from '../ui/signals-panel.js';
 import { createCompass } from '../ui/compass.js';
 import { createLeaderboard, cleanName } from '../core/leaderboard.js';
@@ -15,15 +18,17 @@ const ROUND_S = 30;
 const MAX_SPEED = 3; // same cap as Stage 3: beyond this, neurons saturate
 const COUNTDOWN_S = 3;
 const POLL_MS = 4000; // how often the shared board refreshes
-const BOARD_SHOW = 10;
+const DEFAULT_GRID = 12;
+const DECODER_SHORT = { pv: 'Pop. vector', linear: 'Linear', kalman: 'Kalman' };
 
 let signals = null;
 let compass = null;
 let idleAcc = 0;
+let lastTick = 0; // last countdown number a tick was played for
 
 const game = {
   phase: 'idle', // idle | countdown | play | done
-  grid: 8,
+  grid: DEFAULT_GRID,
   mode: 'bci',
   pos: [0, 0],
   intent: [0, 0],
@@ -50,6 +55,29 @@ let lastT = 0;
 const lb = createLeaderboard();
 let rows = [];
 let pollTimer = 0;
+let boardTab = 'bci'; // which leaderboard is shown
+let scrollToId = null; // after a round, scroll the board to the player's new row
+let tabSeg = null;
+let controls = {};
+
+const staleDays = () => bci.day - bci.calibDay;
+const currentMult = () => difficulty({ mode: game.mode, neurons: bci.neurons, staleDays: staleDays() });
+const rowScore = (r) => Number(r.score ?? r.bps); // older entries have no score: use bits/s
+
+// Score color: red at 0, amber around 5, green at 10 and above (Neuralink's record is 11.3 bits/s).
+// Saturation and lightness come from theme tokens so it reads in light and dark mode.
+const SCORE_TOP = 10;
+function scoreColor(v) {
+  const t = Math.max(0, Math.min(1, v / SCORE_TOP));
+  return `hsl(${Math.round(4 + 126 * t)} var(--score-s) var(--score-l))`;
+}
+
+/** Scores for the selected board (BCI or mouse), all grid sizes, best first. */
+function boardRows() {
+  return rows
+    .filter((r) => (r.mode ?? 'bci') === boardTab)
+    .sort((a, b) => rowScore(b) - rowScore(a));
+}
 
 function setupText(r) {
   if (r.setup) return r.setup;
@@ -59,15 +87,17 @@ function setupText(r) {
 
 function renderBoard() {
   const tbody = document.querySelector('#wg-board tbody');
-  const top = rows.slice(0, BOARD_SHOW);
+  const list = boardRows();
+  const top = list; // every score; the board scrolls inside a fixed-height box
   tbody.replaceChildren(
     ...top.map((r, i) => {
       const tr = document.createElement('tr');
       if (lb.isMine(r.id)) tr.className = 'board-latest';
-      for (const [text, cls] of [[i + 1, 'rank'], [r.name, 'name'], [Number(r.bps).toFixed(2), 'num strong'], [r.hits, 'num'], [r.misses, 'num'], [setupText(r), 'setup']]) {
+      for (const [text, cls] of [[i + 1, 'rank'], [r.name, 'name'], [rowScore(r).toFixed(2), 'num score-cell'], [Number(r.bps).toFixed(2), 'num'], [r.hits, 'num'], [r.misses, 'num'], [setupText(r), 'setup']]) {
         const td = document.createElement('td');
         td.className = cls;
         td.textContent = text;
+        if (cls.includes('score-cell')) td.style.color = scoreColor(rowScore(r));
         tr.append(td);
       }
       // Hide a row on this screen only, e.g. an inappropriate name on the projector.
@@ -91,8 +121,17 @@ function renderBoard() {
   );
   document.getElementById('wg-empty').hidden = top.length > 0;
   document.getElementById('wg-board').hidden = top.length === 0;
+  // Bring the player's just-saved row into view inside the board (without scrolling the page).
+  if (scrollToId) {
+    const i = top.findIndex((r) => r.id === scrollToId);
+    const wrap = document.querySelector('#sec-webgrid .board-wrap');
+    const tr = i >= 0 ? tbody.children[i] : null;
+    if (tr && wrap) wrap.scrollTop = Math.max(0, tr.offsetTop - wrap.clientHeight / 2 + tr.offsetHeight / 2);
+    scrollToId = null;
+  }
   const meta = document.getElementById('wg-board-meta');
-  const count = rows.length ? ` · ${rows.length} score${rows.length === 1 ? '' : 's'}` : '';
+  const count = list.length ? ` · ${list.length} score${list.length === 1 ? '' : 's'}` : '';
+  document.getElementById('wg-empty').textContent = boardTab === 'bci' ? 'No BCI scores yet.' : 'No mouse scores yet.';
   if (!lb.shared) meta.textContent = `saved in this browser${count}`;
   else if (lb.online) meta.textContent = `shared with the class · live${count}`;
   else meta.textContent = 'class board unreachable · showing last update';
@@ -152,10 +191,21 @@ function select() {
   if (good) {
     game.hits++;
     newTarget();
+    sound.hit();
   } else {
     game.misses++;
+    sound.miss();
+    flashMiss();
   }
   game.flash = { cell, good, t: performance.now() };
+}
+
+/** Flash the game panel red after a wrong selection. */
+function flashMiss() {
+  const panel = canvas.closest('.panel');
+  panel.classList.remove('flash-miss');
+  void panel.offsetWidth; // restart the animation if misses come quickly
+  panel.classList.add('flash-miss');
 }
 
 // ---------- simulation ----------
@@ -190,7 +240,8 @@ function advance(dt) {
 }
 
 // ---------- rounds ----------
-function setOverlay(big, small) {
+function setOverlay(big, small, color = '') {
+  overlayBig.style.color = color;
   overlay.hidden = !big;
   overlayBig.textContent = big || '';
   overlaySmall.textContent = small || '';
@@ -198,6 +249,8 @@ function setOverlay(big, small) {
 
 function startRound() {
   if (game.phase === 'countdown' || game.phase === 'play') return;
+  sound.unlock(); // browsers only allow audio after a click
+  lastTick = 0;
   initBci();
   resetDecoder();
   Object.assign(game, { phase: 'countdown', tPhase: 0, hits: 0, misses: 0, pos: [0, 0], intent: [0, 0], pending: [0, 0], acc: 0, flash: null, trail: [] });
@@ -224,25 +277,38 @@ function finishRound(aborted) {
     setOverlay('Round stopped', 'The pointer left the game. Press Start to try again.');
     return;
   }
-  const bps = bitsPerSecond(game.grid * game.grid, game.hits, game.misses, ROUND_S);
+  const bps = Math.round(bitsPerSecond(game.grid * game.grid, game.hits, game.misses, ROUND_S) * 100) / 100;
+  const mult = currentMult();
+  const pts = score(bps, mult);
   const name = cleanName(nameInput.value, `Player ${rows.length + 1}`);
-  const decoderShort = { pv: 'Pop. vector', linear: 'Linear', kalman: 'Kalman' }[bci.decoder];
+  const bciRound = game.mode === 'bci';
   const entry = {
     name,
-    bps: Math.round(bps * 100) / 100,
+    bps,
     hits: game.hits,
     misses: game.misses,
     grid: game.grid,
     mode: game.mode,
-    setup: game.mode === 'mouse' ? `Mouse · ${game.grid}×${game.grid}` : `${decoderShort} · ${bci.neurons} neurons · day ${bci.day} · ${game.grid}×${game.grid}`,
+    score: pts,
+    decoder: bciRound ? bci.decoder : null,
+    neurons: bciRound ? bci.neurons : null,
+    stale_days: bciRound ? staleDays() : null,
+    setup: bciRound ? `${DECODER_SHORT[bci.decoder]} · ${bci.neurons} neurons · ${staleDays()} d since calibration · ${game.grid}×${game.grid}` : `Mouse · ${game.grid}×${game.grid}`,
   };
-  setOverlay(`${bps.toFixed(2)} bits/s`, `${name}: ${game.hits} hits, ${game.misses} misses. Saving…`);
+  const big = bciRound ? `${pts.toFixed(2)} points` : `${bps.toFixed(2)} bits/s`;
+  const detail = bciRound ? `${bps.toFixed(2)} bits/s × ${mult.toFixed(2)} difficulty · ${game.hits} hits, ${game.misses} misses.` : `${game.hits} hits, ${game.misses} misses.`;
+  const color = scoreColor(bciRound ? pts : bps);
+  setOverlay(big, `${name}: ${detail} Saving…`, color);
+  showTab(game.mode);
   lb.submit(entry).then(async ({ entry: saved, savedTo }) => {
+    scrollToId = saved.id;
     await refreshBoard();
-    const rank = rows.findIndex((r) => r.id === saved.id) + 1;
-    const where = savedTo === 'class' ? 'on the class board' : lb.shared ? 'on this computer (the class board could not be reached)' : '';
-    const rankText = rank > 0 ? `Rank ${rank} of ${rows.length}${where ? ` ${where}` : ''}.` : `Saved ${where}.`;
-    if (game.phase === 'done') setOverlay(`${bps.toFixed(2)} bits/s`, `${name}: ${game.hits} hits, ${game.misses} misses. ${rankText}`);
+    const list = boardRows();
+    const rank = list.findIndex((r) => r.id === saved.id) + 1;
+    const board = bciRound ? 'BCI board' : 'mouse board';
+    const where = savedTo === 'class' ? `on the class ${board}` : lb.shared ? 'on this computer (the class board could not be reached)' : `on the ${board}`;
+    const rankText = rank > 0 ? `Rank ${rank} of ${list.length} ${where}.` : `Saved ${where}.`;
+    if (game.phase === 'done') setOverlay(big, `${name}: ${detail} ${rankText}`, color);
   });
 }
 
@@ -269,8 +335,13 @@ function tick(t) {
     game.tPhase += dt;
     game.pending = [0, 0];
     const left = Math.ceil(COUNTDOWN_S - game.tPhase);
+    if (left !== lastTick && left > 0) {
+      lastTick = left;
+      sound.tick();
+    }
     setOverlay(String(Math.max(1, left)), game.mode === 'bci' ? 'Steer the dot by watching it, not your hand.' : 'Mouse mode: direct control.');
     if (game.tPhase >= COUNTDOWN_S) {
+      sound.tick(true);
       game.phase = 'play';
       game.tPhase = 0;
       setOverlay(null);
@@ -278,7 +349,10 @@ function tick(t) {
   } else if (game.phase === 'play') {
     game.tPhase += dt;
     advance(dt);
-    if (game.tPhase >= ROUND_S) finishRound(false);
+    if (game.tPhase >= ROUND_S) {
+      sound.done();
+      finishRound(false);
+    }
   }
   if (game.phase !== 'play') idleActivity(dt);
   draw();
@@ -372,18 +446,36 @@ function updateReadouts() {
   document.getElementById('wg-time').textContent = `${Math.max(0, left).toFixed(1)} s`;
   document.getElementById('wg-hits').textContent = `${game.hits} / ${game.misses}`;
   const bps = elapsed > 1 ? bitsPerSecond(game.grid * game.grid, game.hits, game.misses, elapsed) : 0;
+  const mult = currentMult();
   document.getElementById('wg-bps').textContent = bps.toFixed(2);
+  const live = score(bps, mult);
+  const scoreEl = document.getElementById('wg-score');
+  scoreEl.textContent = live.toFixed(2);
+  scoreEl.style.color = elapsed > 1 ? scoreColor(live) : '';
+  document.getElementById('wg-mult-label').textContent = `× ${mult.toFixed(2)}`;
 }
 
 function updateUsing() {
-  const el = document.getElementById('wg-using');
-  if (game.mode === 'mouse') {
-    el.textContent = 'Mouse mode: the cursor follows your mouse directly. Use it as the baseline.';
-  } else {
-    const stale = bci.day - bci.calibDay;
-    el.textContent = `Decoder: ${DECODER_NAMES[bci.decoder]} · ${bci.neurons} neurons · day ${bci.day}${stale > 0 ? ` (calibration ${stale} days old)` : ''}. Change it in Stage 3.`;
-  }
+  document.getElementById('wg-bci-settings').hidden = game.mode === 'mouse';
+  const mult = currentMult();
+  document.getElementById('wg-using').textContent =
+    mult === 1 ? 'Difficulty × 1.00 at 96 neurons and a fresh calibration.' : `Difficulty × ${mult.toFixed(2)}: your bits per second are multiplied by this for the leaderboard.`;
   document.getElementById('wg-meta').textContent = `${game.grid} × ${game.grid} · ${Math.log2(game.grid * game.grid - 1).toFixed(2)} bits per hit`;
+  updateReadouts();
+}
+
+/** Show the BCI or mouse leaderboard. */
+function showTab(tab) {
+  boardTab = tab;
+  tabSeg?.select(tab);
+  renderBoard();
+}
+
+/** Bring the sliders and decoder buttons in line with the shared BCI state (Stage 3 can change it). */
+function syncControls() {
+  controls.decoder.select(bci.decoder);
+  controls.neurons.set(bci.neurons);
+  controls.stale.set(staleDays());
 }
 
 export default {
@@ -407,18 +499,55 @@ export default {
       onChange: (v) => {
         game.mode = v;
         updateUsing();
+        showTab(v);
       },
     });
+    tabSeg = bindSegmented(document.getElementById('wg-board-tab'), { initial: boardTab, onChange: showTab });
     bindSegmented(document.getElementById('wg-grid'), {
       initial: game.grid,
       onChange: (v) => {
         game.grid = +v;
-        if (game.phase !== 'play') game.phase = 'idle';
+        if (game.phase !== 'play' && game.phase !== 'countdown') game.phase = 'idle';
         updateUsing();
         draw();
       },
     });
+
+    // Decoder, neurons and calibration age. These change the shared BCI, so Stage 3 follows.
+    initBci();
+    controls.decoder = bindSegmented(document.getElementById('wg-decoder'), {
+      initial: bci.decoder,
+      onChange: (v) => {
+        setDecoder(v);
+        updateUsing();
+      },
+    });
+    let nTimer = 0;
+    controls.neurons = bindRange('wg-n', {
+      initial: bci.neurons,
+      format: (v) => `${v}`,
+      onInput: (v) => {
+        clearTimeout(nTimer);
+        nTimer = setTimeout(() => {
+          const stale = staleDays();
+          setNeurons(v); // refits the decoders on a fresh calibration
+          if (stale > 0) setDay(bci.calibDay + stale); // keep the chosen calibration age
+          signals.setPopulation(bci.today);
+          updateUsing();
+        }, 200);
+      },
+    });
+    controls.stale = bindRange('wg-stale', {
+      initial: staleDays(),
+      format: (v) => (v === 0 ? 'fresh' : `${v} day${v === 1 ? '' : 's'}`),
+      onInput: (v) => {
+        setDay(bci.calibDay + v);
+        signals.setPopulation(bci.today);
+        updateUsing();
+      },
+    });
     startBtn.addEventListener('click', startRound);
+    bindSwitch('wg-sound', { initial: sound.enabled, onChange: (on) => sound.setEnabled(on) });
     nameInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') startRound();
     });
@@ -473,8 +602,10 @@ export default {
   activate() {
     initBci();
     signals.setPopulation(bci.today);
+    syncControls();
     active = true;
     updateUsing();
+    showTab(game.mode);
     refreshBoard();
     startPolling();
     lastT = 0;

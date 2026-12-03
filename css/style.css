@@ -2,6 +2,8 @@
    each stage is a lab bench — instruments on the left, controls on the right,
    teaching notes underneath. Colors are theme tokens; canvases read them too. */
 :root {
+  --score-s: 72%;
+  --score-l: 38%;
   --bg: #eef1f4;
   --panel: #ffffff;
   --well: #f5f7f9;
@@ -33,6 +35,8 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    --score-s: 70%;
+    --score-l: 60%;
     --bg: #091017;
     --panel: #0f1821;
     --well: #0b131b;
@@ -57,6 +61,8 @@
   }
 }
 :root[data-theme="dark"] {
+  --score-s: 70%;
+  --score-l: 60%;
   --bg: #091017;
   --panel: #0f1821;
   --well: #0b131b;
@@ -557,7 +563,7 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(
 }
 .overlay-small { margin: 0; font-size: 14.5px; color: var(--muted); line-height: 1.5; }
 
-.board-wrap { overflow-x: auto; }
+.board-wrap { overflow: auto; max-height: 470px; overscroll-behavior: contain; }
 .board { width: 100%; border-collapse: collapse; font-size: 14px; }
 .board th {
   padding: 8px 14px;
@@ -737,3 +743,18 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(
   .area-game .plot-game { min-height: 360px; }
 }
 .aside-chart { margin: -4px 0 0; padding: 0 4px; }
+
+/* Webgrid: leaderboard tabs, BCI settings, score readout */
+.board-tabs { padding: 10px 14px 0; }
+.readout-sub { margin-left: 4px; font: 500 12px var(--font-mono); color: var(--muted); }
+.bci-only { display: flex; flex-direction: column; gap: 12px; }
+.board .score-cell { font-weight: 700; }
+/* Leaderboard scrolls inside its box; headings stay pinned */
+.board thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); box-shadow: inset 0 -1px 0 var(--grid); }
+
+/* Wrong selection: the game panel flashes red */
+@keyframes flash-miss {
+  0%, 30% { border-color: var(--bad); box-shadow: inset 0 0 0 4px var(--bad), inset 0 0 70px color-mix(in srgb, var(--bad) 45%, transparent); }
+  100% { border-color: var(--rule); box-shadow: inset 0 0 0 0 transparent, inset 0 0 0 transparent; }
+}
+.area-game.flash-miss { animation: flash-miss 0.55s ease-out; }

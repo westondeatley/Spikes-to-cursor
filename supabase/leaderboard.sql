@@ -28,3 +28,9 @@ create policy "Anyone can add a score" on public.scores
 grant select, insert on public.scores to anon;
 
 create index if not exists scores_created_at_idx on public.scores (created_at desc);
+
+-- Difficulty-adjusted score and the BCI setup it was earned with (added in the second version).
+alter table public.scores add column if not exists score      real check (score >= 0 and score <= 200);
+alter table public.scores add column if not exists decoder    text check (decoder in ('pv', 'linear', 'kalman'));
+alter table public.scores add column if not exists neurons    int  check (neurons between 16 and 192);
+alter table public.scores add column if not exists stale_days int  check (stale_days between 0 and 30);

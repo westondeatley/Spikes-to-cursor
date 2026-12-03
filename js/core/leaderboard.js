@@ -56,7 +56,7 @@ export function createLeaderboard(config = LEADERBOARD) {
   }
 
   async function fetchShared() {
-    const url = `${base}?select=id,created_at,name,bps,hits,misses,grid,mode,setup&created_at=gte.${encodeURIComponent(windowStart())}&order=bps.desc&limit=500`;
+    const url = `${base}?select=*&created_at=gte.${encodeURIComponent(windowStart())}&order=bps.desc&limit=500`;
     const res = await fetch(url, { headers });
     if (!res.ok) throw new Error(`Leaderboard read failed (${res.status})`);
     return (await res.json()).map((r) => ({ ...r, id: String(r.id) }));
@@ -105,8 +105,20 @@ export function createLeaderboard(config = LEADERBOARD) {
             headers: { ...headers, Prefer: 'return=representation' },
             body: JSON.stringify(entry),
           });
-          if (!res.ok) throw new Error(`Leaderboard write failed (${res.status})`);
-          const [row] = await res.json();
+          let ok = res.ok;
+          let body = ok ? await res.json() : null;
+          if (res.status === 400) {
+            // The table may predate the score columns (see supabase/leaderboard.sql):
+            // retry with only the original fields so the round still counts.
+            const { score, decoder, neurons, stale_days, ...legacy } = entry;
+            void score, decoder, neurons, stale_days;
+            const retry = await fetch(base, { method: 'POST', headers: { ...headers, Prefer: 'return=representation' }, body: JSON.stringify(legacy) });
+            ok = retry.ok;
+            body = ok ? await retry.json() : null;
+            if (ok) body = body.map((r) => ({ ...r, score: entry.score }));
+          }
+          if (!ok) throw new Error(`Leaderboard write failed (${res.status})`);
+          const [row] = body;
           const saved = { ...row, id: String(row.id) };
           mine.add(saved.id);
           writeJSON(sessionStorage, MINE_KEY, [...mine]);

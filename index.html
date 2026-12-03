@@ -379,12 +379,12 @@
           <fieldset class="group">
             <legend>Implant</legend>
             <div class="field"><label for="dec-n">Neurons recorded</label><output for="dec-n"></output><input type="range" id="dec-n" min="16" max="192" step="16"></div>
-            <div class="field"><label for="dec-day">Days since implant</label><output for="dec-day"></output><input type="range" id="dec-day" min="0" max="30" step="1" value="0"></div>
+            <div class="field"><label for="dec-day">Days since calibration</label><output for="dec-day"></output><input type="range" id="dec-day" min="0" max="30" step="1" value="0"></div>
             <div class="btn-row">
               <button class="btn" id="dec-recal" type="button">Recalibrate today</button>
               <button class="btn btn-quiet" id="dec-recenter" type="button">Recenter</button>
             </div>
-            <p class="hint" id="dec-calib">Calibrated on day 0 with 60 s of practice reaches.</p>
+            <p class="hint" id="dec-calib">Freshly calibrated: the decoder was just fit to today's neurons with 60 s of practice reaches.</p>
           </fieldset>
           <ul class="legend">
             <li><span class="swatch swatch-ring-ink"></span>Intended position (mouse)</li>
@@ -405,7 +405,7 @@
             <li>Move in a slow circle and watch the active band sweep through the raster.</li>
             <li>Switch decoders while moving. The population vector is jittery, and the Kalman filter is smooth but trails behind.</li>
             <li>Drop to 16 neurons, then raise to 192.</li>
-            <li>Slide to day 30 to see <button class="term" data-term="drift">drift</button> degrade the decoder, then press Recalibrate today.</li>
+            <li>Slide to 30 days since calibration to see <button class="term" data-term="drift">drift</button> degrade the decoder, then press Recalibrate today to refit it.</li>
           </ol>
         </article>
         <article class="note">
@@ -428,7 +428,8 @@
       <ul class="keypoints">
         <li>The task lights one square of a grid at a time, and the score is the information delivered per second, in <button class="term" data-term="bps">bits per second</button>.</li>
         <li>Each correct selection on a grid of N squares carries log<sub>2</sub>(N − 1) bits, and each wrong selection cancels a correct one.</li>
-        <li>Your mouse movement stands in for the participant's intention and the Stage 3 decoder moves the cursor. Your pointer is hidden, so you steer by watching the decoded cursor, which closes the loop.</li>
+        <li>Your mouse movement stands in for the participant's intention and the decoder moves the cursor. Your pointer is hidden, so you steer by watching the decoded cursor, which closes the loop.</li>
+        <li>The leaderboard score is bits per second times a difficulty bonus for recording fewer neurons or using an older calibration. Mouse rounds have their own board.</li>
         <li class="in-field">In the field, Neuralink reported a participant record of 11.32 bits per second in October 2026 (<a href="https://letsdatascience.com/news/neuralink-reports-1132-bps-cursor-control-record-9e4805db" target="_blank" rel="noopener">Let's Data Science</a>), compared with about 10 for Neuralink engineers using a mouse (<a href="https://neuralink.com/blog/prime-study-progress-update-user-experience/" target="_blank" rel="noopener">Neuralink, 2024</a>).</li>
       </ul>
 
@@ -438,7 +439,7 @@
             <figure class="panel area-game">
               <figcaption class="panel-head">
                 <span class="panel-title">Webgrid</span>
-                <span class="panel-meta" id="wg-meta">8 × 8 grid · 30 s</span>
+                <span class="panel-meta" id="wg-meta">12 × 12 · 7.16 bits per hit</span>
               </figcaption>
               <div class="plot plot-game">
                 <canvas id="wg-canvas" role="img" aria-label="Grid of squares with one target and the decoded cursor"></canvas>
@@ -468,9 +469,12 @@
               <span class="panel-title">Class leaderboard</span>
               <span class="panel-meta" id="wg-board-meta">saved in this browser</span>
             </figcaption>
+            <div class="board-tabs">
+              <div class="seg" id="wg-board-tab" aria-label="Leaderboard"><button data-value="bci">Neurons · BCI</button><button data-value="mouse">Mouse · direct</button></div>
+            </div>
             <div class="board-wrap">
               <table class="board" id="wg-board">
-                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col" class="num">Bits/s</th><th scope="col" class="num">Hits</th><th scope="col" class="num">Misses</th><th scope="col">Setup</th><th scope="col"><span class="visually-hidden">Hide</span></th></tr></thead>
+                <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col" class="num" id="wg-col-score">Score</th><th scope="col" class="num">Bits/s</th><th scope="col" class="num">Hits</th><th scope="col" class="num">Misses</th><th scope="col">Setup</th><th scope="col"><span class="visually-hidden">Hide</span></th></tr></thead>
                 <tbody></tbody>
               </table>
               <p class="board-empty" id="wg-empty">No scores yet.</p>
@@ -487,7 +491,8 @@
           <div class="readouts">
             <div class="readout"><span class="readout-label">Time left</span><span class="readout-value" id="wg-time">30.0 s</span></div>
             <div class="readout"><span class="readout-label">Hits / misses</span><span class="readout-value" id="wg-hits">0 / 0</span></div>
-            <div class="readout readout-accent"><span class="readout-label">Bits per second</span><span class="readout-value" id="wg-bps">0.00</span></div>
+            <div class="readout"><span class="readout-label">Bits per second</span><span class="readout-value" id="wg-bps">0.00</span></div>
+            <div class="readout readout-accent"><span class="readout-label">Score <span class="readout-sub" id="wg-mult-label">× 1.00</span></span><span class="readout-value" id="wg-score">0.00</span></div>
           </div>
           <fieldset class="group">
             <legend>Player</legend>
@@ -497,8 +502,14 @@
             <legend>Round</legend>
             <div class="field"><span class="field-label" id="lbl-mode">Cursor driven by</span><div class="seg" id="wg-mode" aria-labelledby="lbl-mode"><button data-value="bci">Neurons · BCI</button><button data-value="mouse">Mouse · direct</button></div></div>
             <div class="field"><span class="field-label" id="lbl-grid">Grid</span><div class="seg" id="wg-grid" aria-labelledby="lbl-grid"><button data-value="6">6 × 6</button><button data-value="8">8 × 8</button><button data-value="12">12 × 12</button></div></div>
+            <div class="bci-only" id="wg-bci-settings">
+              <div class="field"><span class="field-label" id="lbl-wg-dec">Decoder</span><div class="seg seg-full" id="wg-decoder" aria-labelledby="lbl-wg-dec"><button data-value="pv">Pop. vector</button><button data-value="linear">Linear</button><button data-value="kalman">Kalman</button></div></div>
+              <div class="field"><label for="wg-n">Neurons recorded</label><output for="wg-n"></output><input type="range" id="wg-n" min="16" max="192" step="16"></div>
+              <div class="field"><label for="wg-stale">Days since calibration</label><output for="wg-stale"></output><input type="range" id="wg-stale" min="0" max="30" step="1" value="0"></div>
+              <p class="hint" id="wg-using">Difficulty × 1.00</p>
+            </div>
             <button class="btn btn-primary btn-big" id="wg-start" type="button">Start round</button>
-            <p class="hint" id="wg-using">Decoder: Kalman filter · 96 neurons · day 0. Change it in Stage 3.</p>
+            <label class="switch"><input type="checkbox" id="wg-sound"><span class="switch-track" aria-hidden="true"></span><span>Sound effects</span></label>
           </fieldset>
         </div>
       </div>
@@ -511,20 +522,21 @@
       <div class="notes">
         <article class="note">
           <h2>What you're seeing</h2>
-          <p>The lit square is the target and the dot is the decoded cursor. Larger grids are harder to hit, but each correct selection carries more bits. The raster and the population circle show the same neurons as Stage 3, now driving the cursor during the round.</p>
+          <p>The lit square is the target and the dot is the decoded cursor. Larger grids are harder to hit, but each correct selection carries more bits. The raster and the population circle show the same neurons as Stage 3, now driving the cursor during the round. Changing the decoder, neurons or calibration age here also changes them in Stage 3.</p>
         </article>
         <article class="note">
           <h2>Try this</h2>
           <ol>
             <li>Play one round with direct mouse control and one through the neurons.</li>
             <li>Compare the population vector with the Kalman filter.</li>
-            <li>Set day 30 in Stage 3 without recalibrating, then play.</li>
+            <li>Play with 16 neurons or a 30-day-old calibration for a bigger score bonus.</li>
           </ol>
         </article>
         <article class="note">
           <h2>The math <span class="optional">optional</span></h2>
           <p class="eq"><var>B</var> = log<sub>2</sub>(<var>N</var> − 1) × max(0, <var>S</var><sub>c</sub> − <var>S</var><sub>i</sub>) / <var>t</var></p>
-          <p class="note-small">Achieved bitrate for <var>N</var> squares with <var>S</var><sub>c</sub> correct and <var>S</var><sub>i</sub> incorrect selections in <var>t</var> seconds (Nuyujukian et al., 2015). Scoring is described on <a href="https://neuralink.com/webgrid" target="_blank" rel="noopener">Neuralink's Webgrid page</a>.</p>
+          <p class="eq">Score = <var>B</var> × (96 / neurons)<sup>¼</sup> × (1 + 3.6 (days / 30)<sup>2.5</sup>)</p>
+          <p class="note-small">Achieved bitrate for <var>N</var> squares with <var>S</var><sub>c</sub> correct and <var>S</var><sub>i</sub> incorrect selections in <var>t</var> seconds (Nuyujukian et al., 2015). Scoring is described on <a href="https://neuralink.com/webgrid" target="_blank" rel="noopener">Neuralink's Webgrid page</a>. The two difficulty factors were fit to how much a simulated player's bitrate drops with fewer neurons and older calibrations.</p>
         </article>
       </div>
     </section>

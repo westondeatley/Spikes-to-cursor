@@ -185,8 +185,8 @@ function updateStatic() {
   const hint = document.getElementById('dec-calib');
   hint.textContent =
     stale > 0
-      ? `Calibrated on day ${bci.calibDay}, ${stale} day${stale > 1 ? 's' : ''} ago. The neurons have shifted since then.`
-      : `Calibrated on day ${bci.calibDay} with 60 s of practice reaches.`;
+      ? `The neurons have drifted for ${stale} day${stale > 1 ? 's' : ''} since the decoder was fit. Recalibrate to refit it to today's neurons.`
+      : 'Freshly calibrated: the decoder was just fit to today\'s neurons with 60 s of practice reaches.';
   hint.classList.toggle('hint-warn', stale > 0);
   // Each decoder's held-out R², shown on its button so they can be compared at a glance.
   for (const key of Object.keys(DECODER_NAMES)) {
@@ -263,22 +263,27 @@ export default {
       onInput: (v) => {
         clearTimeout(nTimer);
         nTimer = setTimeout(() => {
-          setNeurons(v);
+          const stale = bci.day - bci.calibDay;
+          setNeurons(v); // refits the decoders on a fresh calibration
+          if (stale > 0) setDay(bci.calibDay + stale); // keep the chosen calibration age
           recenter();
         }, 200);
       },
     });
     let dTimer = 0;
+    // Days since the decoder was last fit. The neurons drift from that point on.
     dayControl = bindRange('dec-day', {
-      initial: bci.day,
-      format: (v) => `${v} day${v === 1 ? '' : 's'}`,
+      initial: bci.day - bci.calibDay,
+      format: (v) => (v === 0 ? 'fresh' : `${v} day${v === 1 ? '' : 's'}`),
       onInput: (v) => {
         clearTimeout(dTimer);
-        dTimer = setTimeout(() => setDay(v), 60);
+        dTimer = setTimeout(() => setDay(bci.calibDay + v), 60);
       },
     });
+    // Recalibrating refits the decoder to today's (drifted) neurons, so the count resets to 0.
     document.getElementById('dec-recal').addEventListener('click', () => {
       calibrate();
+      dayControl.set(0);
       recenter();
     });
     document.getElementById('dec-recenter').addEventListener('click', recenter);
@@ -288,7 +293,7 @@ export default {
   },
   activate() {
     nControl.set(bci.neurons);
-    dayControl.set(bci.day);
+    dayControl.set(bci.day - bci.calibDay);
     decoderSeg.select(bci.decoder);
     recenter();
     updateStatic();

@@ -18,7 +18,7 @@ Everything is simulated in plain JavaScript, with no build step and nothing to i
 | 01 · Raw signal & filtering | Where are the spikes? | Tune a Butterworth band-pass, watch the power spectrum, and compare causal (implant) with zero-phase (offline) filtering |
 | 02 · Detection & sorting | Which neuron fired? | Drag a threshold, watch recall and precision trade off, run PCA and an animated k-means, and reveal ground truth |
 | 03 · Decoding intent | How do neurons encode movement? | Move the mouse as intent, watch a live spike raster sorted by preferred direction and one neuron's raw and filtered electrode signal, compare population vector, linear and Kalman decoders, and simulate 30 days of drift |
-| 04 · Webgrid challenge | Can you control it? | A 30-second closed-loop grid task scored in bits per second, with a live spike raster and a class leaderboard shared across laptops |
+| 04 · Webgrid challenge | Can you control it? | A 30-second closed-loop grid task (6 × 6, 8 × 8 or 12 × 12, default 12 × 12) scored in bits per second, with a live spike raster, a choice of decoder, neuron count and calibration age, and separate BCI and mouse leaderboards shared across laptops |
 | 05 · What's still hard | What's next? | Drift, power and heat, electrode longevity, speech and handwriting BCIs |
 
 Each stage opens with a short list of key points, including an "in the field" note on what Neuralink and clinical BCI groups actually use, with sources. Technical terms can be clicked for a definition, and the equations are marked optional.
@@ -33,6 +33,8 @@ Each stage opens with a short list of key points, including an "in the field" no
 - **Live electrode** (`js/core/electrode.js`): streams a selected neuron's spikes onto LFP, line noise, thermal noise and background units 20 ms at a time, then band-pass filters it with a stateful streaming filter, so the decoder's spike counts can be seen as a voltage signal.
 - **Signals panel** (`js/ui/signals-panel.js`): a scrolling raster sorted by preferred direction, shaded where each neuron fires above its baseline, so the band of neurons tuned to the current movement stands out.
 - **Webgrid** (`js/sections/webgrid.js`): pointer-locked closed-loop control and the achieved bitrate, B = log₂(N − 1) · max(0, correct − wrong) / t.
+- **Game feedback** (`js/ui/sound.js`): 8-bit style hit, miss, countdown and end-of-round sounds synthesized with the Web Audio API, plus a red flash on wrong selections.
+- **Difficulty scoring** (`js/core/scoring.js`): the leaderboard score is bits per second × (96 / neurons)^¼ × (1 + 3.6 (days since calibration / 30)^2.5). Both factors were fit to how much the simulated player's bitrate drops with fewer neurons and older calibrations.
 - **Leaderboard** (`js/core/leaderboard.js`): posts scores to a Supabase table through its REST API, polls for new scores, and falls back to browser storage when no database is configured or it can't be reached.
 
 ## Results worth discussing
@@ -70,7 +72,7 @@ python3 -m http.server 8000
 Without setup, Webgrid scores are saved in each browser. To give a class one live board:
 
 1. Create a free project at [supabase.com](https://supabase.com).
-2. In the project's **SQL Editor**, paste `supabase/leaderboard.sql` and run it. This creates a `scores` table that anyone can read and add to, but not edit or delete.
+2. In the project's **SQL Editor**, paste `supabase/leaderboard.sql` and run it. This creates a `scores` table that anyone can read and add to, but not edit or delete. The script is safe to re-run, and re-running it adds any columns a newer version needs.
 3. Open **Settings → API Keys** (or the **Connect** dialog), copy the project URL and the publishable key, and paste them into `js/config.js`.
 
 The board shows scores from the last 12 hours. Delete practice rows in the **Table Editor**. On the presenting computer, "Start fresh on this screen" hides earlier scores, and the × on a row hides one entry, both only on that screen.
@@ -93,4 +95,3 @@ The board shows scores from the last 12 hours. Delete practice rows in the **Tab
 - Gilja et al. (2015). Clinical translation of a high-performance neural prosthesis. *Nature Medicine*.
 - Nuyujukian et al. (2015). A high-performance keyboard neural prosthesis enabled by task optimization. *IEEE TBME*.
 - Neuralink Webgrid. <https://neuralink.com/webgrid>
-
