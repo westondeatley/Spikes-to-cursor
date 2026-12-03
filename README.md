@@ -93,3 +93,4 @@ The board shows scores from the last 12 hours. Delete practice rows in the **Tab
 - Gilja et al. (2015). Clinical translation of a high-performance neural prosthesis. *Nature Medicine*.
 - Nuyujukian et al. (2015). A high-performance keyboard neural prosthesis enabled by task optimization. *IEEE TBME*.
 - Neuralink Webgrid. <https://neuralink.com/webgrid>
+
